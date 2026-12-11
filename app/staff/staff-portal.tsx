@@ -8,6 +8,7 @@ import { EventNav } from "../event";
 import { EntryDesk, FinanceQueue, type StaffApi } from "./operations";
 import { Organizer } from "./organizer";
 import { RoundControls } from "./round-controls";
+import { FinalResultsPanel } from "./final-results-panel";
 import { JudgeDesk } from "./judge-desk";
 import { RoundReviewDesk } from "./round-review-desk";
 import { AnnouncementPreview } from "./announcement-preview";
@@ -126,7 +127,10 @@ export default function StaffPortal({ entry = false, view = "dashboard" }: { ent
             <Organizer request={request} token={token ?? ""} reviewRevision={reviewRevision} recordsOnly={view === "registrations"} />}
           {allowed && role === "admin" && isDashboard && <RoundControls request={request} />}
           {allowed && role === "admin" && view === "reviews" && <RoundReviewDesk request={request} />}
-          {allowed && role === "admin" && view === "results" && <RoundControls request={request} scoresOnly />}
+          {allowed && role === "admin" && view === "results" && <>
+            <FinalResultsPanel request={request} />
+            <RoundControls request={request} scoresOnly />
+          </>}
           {allowed && role === "admin" && view === "announcements" && <AnnouncementPreview />}
           {allowed && role === "judge" && <JudgeDesk request={request} />}
           {allowed && !entry && (isDashboard || view === "payments") && (role === "admin" || role === "finance") &&

@@ -17,6 +17,7 @@ type EmailContext = {
   invitation: { fee: string; deadline: string; refund: string } | undefined;
   logistics: { reporting: string; venue: string; id: string; items: string } | undefined;
   correctionNote: string | undefined;
+  finalWinner?: { teamName: string; project: string; awards: string[]; resultsPage: string };
 };
 
 const eventName = "ANDROFORGE ’27";
@@ -66,7 +67,7 @@ function renderBlock(block: EmailBlock): { text: string; html: string } {
 
 export function participantEmail(kind: string, data: EmailContext) {
   const { name, reference, leader, members, dashboard, paymentPage, entryPassPage,
-    teamCode, problemsOpenAt, submission, invitation, logistics, correctionNote } = data;
+    teamCode, problemsOpenAt, submission, invitation, logistics, correctionNote, finalWinner } = data;
   const invitationDetails = invitation && details(["Fee", invitation.fee], ["Payment deadline", invitation.deadline], ["Refund policy", invitation.refund]);
   const referenceDetails = details(["Team reference ID", reference]);
   let title: string;
@@ -165,6 +166,16 @@ export function participantEmail(kind: string, data: EmailContext) {
       blocks = ["Finance needs a correction. Sign in to upload updated proof while your payment window is open.", referenceDetails];
       if (correctionNote) blocks.push(details(["Finance note", correctionNote]));
       link = { label: "Payment link", url: paymentPage };
+      break;
+    case "final_winner":
+      if (!finalWinner?.awards.length) throw new Error("Winner email requires a published award");
+      title = "Congratulations to " + finalWinner.teamName;
+      blocks = [
+        emphasize`Congratulations to ${finalWinner.teamName} on winning at AndroForge ’27!`,
+        details(["Project", finalWinner.project], ["Awards", finalWinner.awards.join(" · ")], ["Team reference ID", reference]),
+        "Sign in to see your team's final rank and score.",
+      ];
+      link = { label: "View your final result", url: finalWinner.resultsPage };
       break;
     case "team_code_reset":
       if (!teamCode) throw new Error("Code reset email requires a team code");

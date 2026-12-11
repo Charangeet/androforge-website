@@ -6,6 +6,7 @@ import { z } from "zod";
 import { eventContent, maxProofBytes, paymentInput, proofBucket, turnstileAction } from "./workflow";
 import { paymentTermsInput, registrationProblemRelease, type RegistrationSchedule } from "./round-workflow";
 import { participantEmail } from "./email-templates";
+import { finalAwardLabels } from "./final-results";
 
 export class HttpError extends Error {
   constructor(public status: number, message: string) { super(message); }
@@ -275,6 +276,14 @@ export async function deliverEmailJobs(db: Database, teamId?: string) {
         }
         problemsOpenAt = registrationProblemRelease(registrationSchedule, Date.parse(team.created_at));
       }
+      let finalWinner: Parameters<typeof participantEmail>[1]["finalWinner"];
+      if (job.kind === "final_winner") {
+        const { data, error } = await db.from("final_results")
+          .select("name,project,track,overall_place,track_winner").eq("team_id", team.id).single();
+        if (error) throw error;
+        finalWinner = { teamName: data.name, project: data.project, awards: finalAwardLabels(data),
+          resultsPage: new URL("/login?next=final-results", dashboard).href };
+      }
       const email = participantEmail(job.kind, {
         name: team.name,
         reference: team.reference_id,
@@ -299,6 +308,7 @@ export async function deliverEmailJobs(db: Database, teamId?: string) {
           items: env("EVENT_WHAT_TO_BRING"), id: env("EVENT_ID_REQUIREMENTS"),
         } : undefined,
         correctionNote: review?.note,
+        finalWinner,
       });
       const sender = {
         email: z.email().parse(env("EMAIL_FROM")),

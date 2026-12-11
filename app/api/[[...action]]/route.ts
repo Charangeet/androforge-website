@@ -14,6 +14,7 @@ import { projectBucket } from "@/lib/round-workflow";
 import { handleJudgingRequest } from "@/lib/judging-backend";
 import { handleOrganizerReview } from "@/lib/organizer-review";
 import { handleParticipantNotifications } from "@/lib/participant-notification-backend";
+import { handleFinalResults } from "@/lib/final-results-backend";
 
 export const runtime = "nodejs";
 type Context = { params: Promise<{ action?: string[] }> };
@@ -54,6 +55,7 @@ async function handle(request: Request, context: Context): Promise<Response> {
 
     if (action?.startsWith("round/")) {
       const round = await handleParticipantNotifications(db, request, action) ??
+        await handleFinalResults(db, request, action) ??
         await handleOrganizerReview(db, request, action) ??
         await handleRoundRequest(db, request, action) ?? await handleJudgingRequest(db, request, action);
       if (round) return round;

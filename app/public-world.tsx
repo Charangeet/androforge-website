@@ -35,6 +35,7 @@ export function EventGuide({ content }: { content: EventContent }) {
       <article className="panel stack treasure"><h2>Prizes and judging</h2>
         {content.prizes ? <p className="policy-text">{content.prizes}</p> : <p>Prize details will be published here.</p>}
         {content.judging && <><h3>Judging criteria</h3><p className="policy-text">{content.judging}</p></>}
+        <Link href="/winners">View final results and winners</Link>
       </article>
     </section>
     <section className="shell section" id="rules"><article className="panel stack realm-rules"><h2>Eligibility and rules</h2>

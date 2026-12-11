@@ -151,7 +151,7 @@ export function RoundControls({request,scoresOnly=false}:{request:StaffApi;score
             <label className="field">Judging opens (IST)<input name="opens" type="datetime-local" required defaultValue={localDate(summary.config?.opens_at)}/></label>
             <label className="field">Judging closes (IST)<input name="closes" type="datetime-local" required defaultValue={localDate(summary.config?.closes_at)}/></label>
           </div>
-          <p>Weights must total 100. The first assignment freezes the rubric and judging window.</p>
+          <p>Weights must total 100. The first assignment locks this form.</p>
           <button className="button green" disabled={busy}>Save rubric and window</button>
         </form>}
         {summary?.judges.length ? <form className="stack" onSubmit={event=>{
