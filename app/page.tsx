@@ -8,7 +8,7 @@ import { MinecraftStonePanel } from "./minecraft-stone-panel";
 import heroStyles from "./cinematic-hero.module.css";
 
 export default async function Home() {
-  const { content, problems } = await publicWorld();
+  const { content, problems, codex } = await publicWorld();
   return <><EventNav landing /><main className="home-world">
     <CinematicHero navigation={null}>
       <p className={heroStyles.menuKicker}>Andropedia presents</p>
@@ -38,6 +38,6 @@ export default async function Home() {
       <p>Andropedia at SRM Ramapuram brings student teams together to build prototypes across <strong>five tracks</strong>. Online screening leads to a <strong>24-hour hackathon</strong> on campus on {eventDates}.</p>
       <p>Register <strong>four students from one university for free</strong>, choose a track, and submit your Round 1 idea. Up to <strong>50 teams</strong> receive payment invitations for the in-person hackathon. Payment verification confirms your seat.</p>
     </MinecraftStonePanel>
-    <ApplicantJourney problems={problems}><EventGuide content={content} /></ApplicantJourney>
+    <ApplicantJourney problems={problems}><EventGuide content={content} codex={codex} /></ApplicantJourney>
   </main><WorldFooter contact={content.contact} /></>;
 }

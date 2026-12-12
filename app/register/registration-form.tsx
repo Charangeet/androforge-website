@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { api, errorMessage, istDate, json } from "@/lib/frontend";
-import { textField, uploadPresentation } from "@/lib/round-frontend";
+import { textField } from "@/lib/round-frontend";
 import { normalizeUniversity, roundMemberInput, roundTeamInput, type RegistrationResult, type RoundPublic } from "@/lib/round-workflow";
 import { currentTrackName, resetUploadChallenge, tracks } from "@/lib/workflow";
 
@@ -139,9 +139,7 @@ export default function RegistrationForm() {
       let work;
       if (project && config.submissionsOpen) {
         const repoUrl=textField(form,"repo") || undefined;
-        const file=form.get("presentation");
-        if (!repoUrl && (!(file instanceof File) || !file.name)) throw new Error("Add a presentation or GitHub repository");
-        work={title:textField(form,"title"),repoUrl,uploadId:await uploadPresentation(form,"round_one",config.maxPresentationBytes,true)};
+        work={title:textField(form,"title"),repoUrl,driveUrl:textField(form,"drive")};
       }
       const result=await api<RegistrationResult>("round/register",json({
         ...submission,team:input.data,project:work,captcha:form.get("cf-turnstile-response")||undefined,
@@ -199,12 +197,12 @@ export default function RegistrationForm() {
       {config.submissionsOpen ? <>
         <label className="check-field"><input type="checkbox" checked={project} onChange={event=>setProject(event.target.checked)} /> Submit Round 1 work now</label>
         {project && <fieldset className="stack" disabled={busy}><legend>Round 1 submission</legend>
-          <p>Add a presentation, a GitHub repository, or both. You can revise your work until 9 January at 11:59 PM IST.</p>
-          <ProjectFields stage="round_one" maxBytes={config.maxPresentationBytes} />
+          <p>Submit a Google Drive file link. You can also include a GitHub repository and revise your submission until 9 January at 11:59 PM IST.</p>
+          <ProjectFields stage="round_one" />
         </fieldset>}
       </> : null}
       <h2 className="jump-target" id="registration-consent">Consent and submit</h2>
-      {config.registrationOpen && !project && <UploadChallenge />}
+      {config.registrationOpen && <UploadChallenge />}
       <label className="check-field"><input type="checkbox" name="consent" required /> I have permission from all four teammates to submit their details for the hackathon.</label>
       </div>
       {message&&<p role="status">{message}</p>}

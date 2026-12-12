@@ -28,7 +28,10 @@ export function EventNav({landing=false}:{landing?:boolean}) {
   },[landing]);
   return <header className={"topbar site-nav"+(landing?" landing-nav":"")+(scrolled||open?" solid":"")} onKeyDown={e=>{if(e.key==="Escape")setOpen(false);}}>
     <div className="shell nav">
-      <Link className="brand" href="/"><span className="brand-mark" aria-hidden="true">A</span><span>Andropedia<small>SRM Ramapuram</small></span></Link>
+      <Link className="brand" href="/">
+        <img className="brand-mark" src="/andropedia-navbar.webp" width={192} height={162} alt="" />
+        <span>Andropedia<small>SRM Ramapuram</small></span>
+      </Link>
       <button className="menu-toggle" type="button" aria-controls="main-links" aria-expanded={open} onClick={()=>setOpen(!open)}>☰ Menu</button>
       <nav id="main-links" aria-label="Main navigation" data-open={open} onClick={()=>setOpen(false)}>
         {sections.map(([id,label])=><Link key={id} href={"/#"+id} aria-current={active===id?"location":undefined}>{label}</Link>)}

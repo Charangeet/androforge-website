@@ -50,7 +50,7 @@ h2 { font-size: clamp(1.2rem, 2.1vw, 1.7rem); }
 .nav nav { display: flex; gap: clamp(12px, 2.5vw, 34px); font-weight: 700; }
 .brand { display: inline-flex; align-items: center; gap: 10px; font: 850 1.12rem/1.1 var(--heading); text-transform: uppercase; }
 .brand small { display: block; color: #c1e6ff; font: 500 .75rem/1.5 "Pixelify Sans", system-ui, sans-serif; letter-spacing: .12em; }
-.brand-mark { display: grid; place-items: center; width: 36px; aspect-ratio: 1; background: #204776; color: #d8f5ff; border: 2px solid #74ceff; box-shadow: 0 0 12px #4a93ff85; font-size: 1.6rem; transform: skew(-5deg); }
+.brand-mark { display: block; flex: none; width: 44px; height: auto; filter: drop-shadow(0 2px 3px #040d1b); }
 .button { display: inline-flex; align-items: center; justify-content: center; min-height: 46px; padding: 9px 18px; border: 2px solid #79dcff; border-radius: 4px; background: linear-gradient(#297ecc,#124573); box-shadow: inset 0 0 0 2px #ffffff20, 0 0 13px #38b8ff65, 0 4px #051723; color: var(--ink); font-weight: 800; line-height: 1.25; text-align: center; }
 .button:hover { filter: brightness(1.2); color: var(--ink); }
 .button.secondary { border-color: #717785; background: linear-gradient(#303642,#1a202c); box-shadow: inset 0 0 0 2px #ffffff14, 0 4px #10131b; }
@@ -191,7 +191,7 @@ tbody tr:nth-child(odd) { background: #ffffff08; }
 @media (max-width: 410px) {
   .nav-actions { gap: 7px; }
   .brand { font-size: .9rem; }
-  .brand-mark { width: 29px; }
+  .brand-mark { width: 36px; }
   .field-grid,.mode-grid,.entry-controls,.dashboard-grid .team-states { grid-template-columns: 1fr; }
   .entry-controls form { border-left: 0; border-top: 1px solid #626778; padding: 12px 0 0; }
 }
@@ -224,7 +224,6 @@ h2 { font-size: clamp(1.2rem, 2.5vw, 1.7rem); }
 h3 { font-size: 1rem; }
 .stone-title { font-weight: 400; letter-spacing: 0; overflow-wrap: anywhere; }
 .eyebrow { font-family: var(--heading); letter-spacing: .07em; }
-.brand-mark { transform: none; }
 .brand { font-size: .95rem; }
 .panel { border-radius: 2px; background: #111b2ac7; }
 .wood-sign { background: linear-gradient(130deg,#4c2817cf,#1e1511ec),url(/overworld/wood.png); background-size: auto, 112px; }

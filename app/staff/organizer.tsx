@@ -28,7 +28,7 @@ export function Organizer({ request, token, reviewRevision, recordsOnly = false 
   const [revision, setRevision] = useState(0);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [exporting, setExporting] = useState(false);
+  const [exporting, setExporting] = useState<"participants" | "registrations" | null>(null);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
 
@@ -60,22 +60,25 @@ export function Organizer({ request, token, reviewRevision, recordsOnly = false 
     return () => { active = false; };
   }, [request, settingsOpen]);
 
-  async function exportCsv() {
+  async function exportCsv(kind: "participants" | "registrations") {
     setError("");
-    setExporting(true);
+    setExporting(kind);
     try {
-      const response = await fetch("/api/staff/export", { headers: { Authorization: "Bearer " + token } });
-      if (!response.ok) throw new Error("Could not export the participant roster");
+      const registrations = kind === "registrations";
+      const response = await fetch(registrations ? "/api/staff/export-registrations" : "/api/staff/export", {
+        headers: { Authorization: "Bearer " + token },
+      });
+      if (!response.ok) throw new Error(registrations ? "Could not export the registrations" : "Could not export the participant roster");
       const url = URL.createObjectURL(await response.blob());
       const link = document.createElement("a");
       link.href = url;
-      link.download = "andropedia-participants.csv";
+      link.download = registrations ? "androforge-registrations.csv" : "andropedia-participants.csv";
       link.click();
       setTimeout(() => URL.revokeObjectURL(url), 10_000);
     } catch (failure) {
       setError(errorMessage(failure));
     } finally {
-      setExporting(false);
+      setExporting(null);
     }
   }
 
@@ -110,7 +113,7 @@ export function Organizer({ request, token, reviewRevision, recordsOnly = false 
       <div className="actions">
         <h2>Event overview</h2>
         <button className="button secondary compact" onClick={() => { setError(""); setRevision((current) => current + 1); }}>Refresh overview</button>
-        <button className="button secondary compact" disabled={exporting} onClick={() => void exportCsv()}>{exporting ? "Exporting…" : "Export participants (CSV)"}</button>
+        <button className="button secondary compact" disabled={exporting !== null} onClick={() => void exportCsv("participants")}>{exporting === "participants" ? "Exporting…" : "Export participants (CSV)"}</button>
       </div>
       {!overview && !error && <p role="status">Loading event totals…</p>}
       {overview && <>
@@ -144,7 +147,8 @@ export function Organizer({ request, token, reviewRevision, recordsOnly = false 
         </div>
         <div className="actions">
           <button className="button compact" disabled={loadingTeams}>Search</button>
-          <button className="button secondary compact" type="button" disabled={exporting} onClick={() => void exportCsv()}>Export full roster (CSV)</button>
+          <button className="button secondary compact" type="button" disabled={exporting !== null} onClick={() => void exportCsv("registrations")}>{exporting === "registrations" ? "Exporting…" : "Download all registrations (CSV)"}</button>
+          <button className="button secondary compact" type="button" disabled={exporting !== null} onClick={() => void exportCsv("participants")}>Export full roster (CSV)</button>
         </div>
       </form>}
       {loadingTeams && <p role="status">Loading registrations?</p>}
