@@ -4,6 +4,10 @@ const documentPolicy = (ancestors: "'none'" | "'self'") =>
   `frame-ancestors ${ancestors}; object-src 'none'; base-uri 'self'`;
 
 const config: NextConfig = {
+  experimental: {
+    // Cached Turbopack state can trigger repeated full reloads after a dev restart.
+    turbopackFileSystemCacheForDev: false,
+  },
   async headers() {
     return [{
       source: "/:path*",
