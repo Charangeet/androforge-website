@@ -14,6 +14,8 @@ declare
   fingerprint text;
   revision uuid;
   first_revision uuid;
+  beta_original uuid;
+  beta_revision uuid;
   ranking uuid[] := array[beta, alpha, gamma];
 begin
   insert into auth.users(id, email) values (admin_id, 'final-admin@example.com'), (judge_id, 'final-judge@example.com');
@@ -34,11 +36,21 @@ begin
     select judge_id, team_id, stage, id, '{}', case when team_id = gamma then 70 else 90 end, now()
     from public.project_submissions where team_id = any(ranking);
 
+  select id into beta_original from public.project_submissions where team_id = beta and stage = 'final';
   insert into public.project_submissions(team_id, stage, version, request_id, title, repo_url)
-    values (beta, 'final', 2, gen_random_uuid(), 'Beta revised project', 'https://github.com/example/revised');
+    values (beta, 'final', 2, gen_random_uuid(), 'Beta revised project', 'https://github.com/example/revised')
+    returning id into beta_revision;
   assert public.final_results_review()->>'blocker' = 'judging_incomplete', 'stale evaluation blocks approval';
-  update public.judge_evaluations set submission_id = (select id from public.project_submissions where team_id = beta and version = 2)
-    where team_id = beta;
+  assert (select assigned = 1 and finalized = 0 and average is null from public.judging_overview('final') where team_id = beta),
+    'the scoreboard ignores finalized evaluations for previous versions';
+  update public.judging_rounds set closes_at = now() + interval '1 hour' where stage = 'final';
+  assert public.record_evaluation(judge_id, beta, 'final', beta_original, '{"Quality":9}', '', true) = 'submission_updated';
+  assert public.record_evaluation(judge_id, beta, 'final', beta_revision, '{"Quality":8}', 'Draft', false) = 'saved';
+  assert public.record_evaluation(judge_id, beta, 'final', beta_revision, '{"Quality":9}', '', true) = 'finalized';
+  assert public.record_evaluation(judge_id, beta, 'final', beta_revision, '{"Quality":8}', '', true) = 'already_finalized';
+  assert (select finalized = 1 and average = 90 from public.judging_overview('final') where team_id = beta),
+    'the scoreboard uses the new finalized evaluation';
+  update public.judging_rounds set closes_at = now() - interval '1 minute' where stage = 'final';
 
   set local role service_role;
   review := public.final_results_review();

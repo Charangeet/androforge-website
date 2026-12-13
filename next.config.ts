@@ -8,6 +8,11 @@ const config: NextConfig = {
         { key: "Content-Security-Policy", value: "frame-ancestors 'none'; object-src 'none'; base-uri 'self'" },
         { key: "X-Content-Type-Options", value: "nosniff" },
       ],
+    }, {
+      source: "/realm-explorer/index.html",
+      headers: [
+        { key: "Content-Security-Policy", value: "frame-ancestors 'self'; object-src 'none'; base-uri 'self'" },
+      ],
     }];
   },
 };

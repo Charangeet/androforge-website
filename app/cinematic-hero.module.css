@@ -46,6 +46,16 @@
   object-position: center 62%;
 }
 
+.landscape {
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(circle at 65% 37%, #f0c575 0 5%, transparent 5.2%),
+    linear-gradient(171deg, transparent 0 69%, #152d29 69.2%),
+    linear-gradient(190deg, transparent 0 58%, #305345 58.2%),
+    linear-gradient(155deg, transparent 0 53%, #59705a 53.2%),
+    linear-gradient(#17273e, #638478 75%, #203c32);
+}
+
 .journey[data-motion="on"] .camera {
   inset: 0 auto auto 0;
   width: 1536px;
@@ -59,8 +69,6 @@
   position: absolute;
   inset: 0;
   display: none;
-  background: url("/cinematic-panorama.webp") 0 0 / 100% 100% no-repeat;
-  background-image: image-set(url("/cinematic-panorama.webp") 1x, url("/cinematic-panorama-2x.webp") 2x);
   mask-image: linear-gradient(to top, #000 5%, transparent 22%);
   transform-origin: center bottom;
 }
@@ -126,6 +134,8 @@
 }
 
 .menuTitle { margin: 8px 0 0; }
+.menuTitle span { display: block; font: 900 clamp(28px, 7vw, 90px)/1 var(--heading); letter-spacing: -.05em; }
+.menuTitle small { display: block; margin-top: .3em; color: #ffdc87; font: 700 clamp(16px, 2.2vw, 28px)/1.2 var(--heading); }
 .menuTitle img {
   display: block;
   width: 100%;

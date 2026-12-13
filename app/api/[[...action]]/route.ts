@@ -15,6 +15,7 @@ import { handleJudgingRequest } from "@/lib/judging-backend";
 import { handleOrganizerReview } from "@/lib/organizer-review";
 import { handleParticipantNotifications } from "@/lib/participant-notification-backend";
 import { handleFinalResults } from "@/lib/final-results-backend";
+import { csvRow } from "@/lib/csv";
 
 export const runtime = "nodejs";
 type Context = { params: Promise<{ action?: string[] }> };
@@ -256,14 +257,6 @@ async function handle(request: Request, context: Context): Promise<Response> {
     console.error("Backend request failed", typeof code === "string" ? code : "Provider error");
     return Response.json({ error: "Request failed" }, { status: 500 });
   }
-}
-
-function csvRow(values: unknown[]) {
-  return values.map((value) => {
-    const cell = String(value ?? "");
-    const safe = /^[\u0000-\u0020]*[=+\-@]|^[\t\r\n]/.test(cell) ? "'" + cell : cell;
-    return '"' + safe.replaceAll('"', '""') + '"';
-  }).join(",") + "\r\n";
 }
 
 function exportParticipants(db: Database) {
