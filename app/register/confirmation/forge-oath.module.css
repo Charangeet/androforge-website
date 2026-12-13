@@ -97,6 +97,15 @@
   opacity: .22;
 }
 
+.landscapeFallback {
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(ellipse at 50% 72%, #d8894e75, transparent 38%),
+    linear-gradient(170deg, transparent 0 66%, #202938 66.3%),
+    linear-gradient(190deg, transparent 0 60%, #2e3650 60.3%),
+    linear-gradient(#111c37, #4d475e 68%, #171e30);
+}
+
 .tags { position: absolute; inset: 0; margin: 0; padding: 0; list-style: none; pointer-events: none; }
 .tag {
   position: absolute;
@@ -116,6 +125,7 @@
 }
 .tag span { overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
 .tag em { font-size: .72em; color: #ffd87a; font-style: normal; padding-block: 2px; }
+.tag :global(.member-avatar) { position: absolute; top: 100%; left: 50%; transform: translateX(-50%); width: clamp(36px, 8cqw, 120px); height: auto; }
 .tag[data-position="1"] { --name-ink: #74cfff; left: 30.5%; top: 50%; }
 .tag[data-position="2"] { --name-ink: #ff8e81; left: 42.1%; top: 41.2%; }
 .tag[data-position="3"] { --name-ink: #9ada76; left: 57.2%; top: 40.6%; }

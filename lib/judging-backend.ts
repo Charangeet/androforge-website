@@ -32,13 +32,15 @@ export async function handleJudgingRequest(db: Database, request: Request, actio
       db.from("judging_rounds").select("rubric,opens_at,closes_at").eq("stage",input.stage).single(),
       db.from("project_submissions").select("id,title,repo_url,demo_url,drive_url,file_name,created_at").eq("team_id",team.id)
         .eq("stage",input.stage).order("version",{ascending:false}).limit(1).maybeSingle(),
-      db.from("judge_evaluations").select("scores,remarks,finalized_at,weighted_score")
+      db.from("judge_evaluations").select("submission_id,scores,remarks,finalized_at,weighted_score")
         .eq("judge_id",id).eq("team_id",team.id).eq("stage",input.stage).maybeSingle(),
     ]);
     if (round.error) throw round.error;
     if (project.error) throw project.error;
     if (evaluation.error) throw evaluation.error;
-    return Response.json({ team, round:round.data, project:project.data, evaluation:evaluation.data });
+    const submissionRevised = Boolean(project.data && evaluation.data && evaluation.data.submission_id !== project.data.id);
+    return Response.json({ team, round:round.data, project:project.data,
+      evaluation:submissionRevised ? null : evaluation.data, submissionRevised });
   }
 
   if (action === "round/judge/presentation" && method === "POST") {

@@ -4,9 +4,10 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { tracks } from "@/lib/workflow";
 
-export function TrackRealms({ onSelect, problems }: {
+export function TrackRealms({ onSelect, problems, source }: {
   onSelect?: (track: string) => void;
   problems: Partial<Record<string, string>>;
+  source: string;
 }) {
   const frame = useRef<HTMLIFrameElement>(null);
   const [height, setHeight] = useState(640);
@@ -47,7 +48,7 @@ export function TrackRealms({ onSelect, problems }: {
   }, [expanded]);
 
   return <div style={{height}}>
-    <iframe ref={frame} title="Interactive map of the five track realms" src="/realm-explorer/index.html"
+    <iframe ref={frame} title="Interactive map of the five track realms" src={source}
       className={expanded ? "realm-frame realm-expanded" : "realm-frame"}
       onLoad={syncFrame} />
   </div>;

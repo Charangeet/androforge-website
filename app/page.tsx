@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { publicAsset } from "@/lib/public-assets";
 import Countdown from "./countdown";
 import { CinematicHero } from "./cinematic-hero";
 import { EventNav, eventDates, tracks } from "./event";
@@ -9,12 +10,14 @@ import heroStyles from "./cinematic-hero.module.css";
 
 export default async function Home() {
   const { content, problems, codex } = await publicWorld();
+  const wordmark = publicAsset("hero-wordmark.svg");
+  const edition = publicAsset("hero-edition.svg");
   return <><EventNav landing /><main className="home-world">
-    <CinematicHero navigation={null}>
+    <CinematicHero navigation={null} artwork={publicAsset("cinematic-panorama.webp")} artwork2x={publicAsset("cinematic-panorama-2x.webp")}>
       <p className={heroStyles.menuKicker}>Andropedia presents</p>
       <h1 className={heroStyles.menuTitle}>
-        <img src="/hero-wordmark.svg" alt="AndroForge" fetchPriority="high" />
-        <img className={heroStyles.menuEdition} src="/hero-edition.svg" alt="2027 Edition" />
+        {wordmark ? <img src={wordmark} alt="AndroForge" fetchPriority="high" /> : <span>AndroForge</span>}
+        {edition ? <img className={heroStyles.menuEdition} src={edition} alt="2027 Edition" /> : <small>2027 Edition</small>}
       </h1>
       <p className={heroStyles.menuSplash}>Build. Innovate. Collaborate!</p>
       <nav className={heroStyles.menuLinks} aria-label="Hero menu">

@@ -73,3 +73,9 @@ Team sign-in uses the team name and private code to establish a server-validated
 5. Schedule `POST /api/jobs/announcements` with the same bearer token once a minute. This publishes due staff announcements to the team dashboard and processes their email queue. Teams share read status across their signed-in devices.
 
 Run the SQL scripts in `supabase/tests/` after migrations on a disposable test database with the required Supabase schemas. For browser testing, use test teams and a development inbox.
+
+## Final results
+
+In **Staff → Judging scoreboard**, review the final ranking after both final submissions and judging close. Every payment-verified team with a final submission needs finalized scores from all assigned judges for its latest submission. Order tied teams and record the tie-break decision before approving. Choose one to three overall awards and, if the event rules call for them, an award for the highest-ranked team in each represented track.
+
+Publish the approved ranking from the same page. `/winners` shows public awards, `/dashboard/results` shows each signed-in team its own result, and the existing email worker delivers one winner email per awarded team. If you need to correct a score before publishing, extend final judging, use the scoreboard to reopen evaluations, and approve again after judging closes.

@@ -2,22 +2,23 @@
 
 import { useEffect, useRef, useState } from "react";
 import type { RegistrationResult } from "@/lib/round-workflow";
+import { MemberAvatar } from "../../voxel-art";
 import styles from "./forge-oath.module.css";
 
 const duration = 7600;
 
-function AdvancementToast() {
+function AdvancementToast({ sword }: { sword?: string }) {
   return <div className={styles.toast} aria-hidden="true">
     <span className={styles.swords}>
-      <img src="/hotbar/default_tool_diamondsword.png" alt="" width={16} height={16} />
-      <img src="/hotbar/default_tool_diamondsword.png" alt="" width={16} height={16} />
+      {sword ? <><img src={sword} alt="" width={16} height={16} /><img src={sword} alt="" width={16} height={16} /></> : "⚔"}
     </span>
     <span><strong>Advancement Made!</strong><br />United by the Forge</span>
   </div>;
 }
 
-export function ForgeOathCeremony({ team, autoPlay, onContinue }: {
+export function ForgeOathCeremony({ team, autoPlay, artwork, onContinue }: {
   team: RegistrationResult;
+  artwork: { landscape?: string; huddle?: string; sword?: string };
   autoPlay: boolean;
   onContinue: () => void;
 }) {
@@ -57,19 +58,21 @@ export function ForgeOathCeremony({ team, autoPlay, onContinue }: {
     </button>
     <div className={styles.scene}>
       <div className={styles.composition}>
-        <img className={styles.landscape} src="/forge-oath/oath-landscape.webp" alt="" width={1672} height={941} fetchPriority="high" />
-        <img className={styles.huddle} src="/forge-oath/oath-huddle.webp"
+        {artwork.landscape ? <img className={styles.landscape} src={artwork.landscape} alt="" width={1672} height={941} fetchPriority="high" />
+          : <div className={styles.landscapeFallback} aria-hidden="true" />}
+        {artwork.huddle && <img className={styles.huddle} src={artwork.huddle}
           alt="Four cloaked adventurers touch diamond swords over a lantern-lit stone platform."
-          width={1672} height={557} fetchPriority="high" />
+          width={1672} height={557} fetchPriority="high" />}
         <div className={styles.swordLight} aria-hidden="true" />
         <ol className={styles.tags} aria-label="Guild members">
           {team.memberNames.map((name, index) => <li className={styles.tag} data-position={index + 1} key={index}>
             <span title={name}>{name}</span>
             {index === 0 && <em>Team Leader</em>}
+            {!artwork.huddle && <MemberAvatar position={index + 1} />}
           </li>)}
         </ol>
       </div>
-      {playing && <AdvancementToast />}
+      {playing && <AdvancementToast sword={artwork.sword} />}
     </div>
     <p className={styles.questBegins}>Your Quest Begins</p>
   </section>;

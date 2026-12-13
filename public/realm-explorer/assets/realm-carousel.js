@@ -1,4 +1,4 @@
-function createRealmCarousel(main, realms, openRealm, reduceMotion, initialIndex, signal) {
+function createRealmCarousel(main, realms, openRealm, reduceMotion, initialIndex, signal, artworkAvailable) {
   main.innerHTML = `
     <header class="mobile-realm-intro">
       <p class="eyebrow"><span></span> THE WORLD IS YOURS TO BUILD</p>
@@ -43,7 +43,8 @@ function createRealmCarousel(main, realms, openRealm, reduceMotion, initialIndex
     image.loading = index === initialIndex ? "eager" : "lazy";
     image.fetchPriority = index === initialIndex ? "high" : "auto";
     image.decoding = "async";
-    image.src = `assets/${realm.id}.webp`;
+    image.hidden = !artworkAvailable.has(realm.id);
+    if (!image.hidden) image.src = `assets/${realm.id}.webp`;
     artwork.setAttribute("aria-label", `Explore ${realm.name}`);
     enter.setAttribute("aria-label", `Enter Realm: ${realm.name}`);
     card.querySelector(".realm-slide-number").textContent = [index + 1, realms.length]

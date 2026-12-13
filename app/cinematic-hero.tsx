@@ -20,13 +20,20 @@ function ease(from: number, to: number, progress: number) {
   return t * t * (3 - 2 * t);
 }
 
-export function CinematicHero({ navigation, children }: { navigation: ReactNode; children: ReactNode }) {
+export function CinematicHero({ navigation, children, artwork, artwork2x }: {
+  navigation: ReactNode;
+  children: ReactNode;
+  artwork?: string;
+  artwork2x?: string;
+}) {
   const journeyRef = useRef<HTMLElement>(null);
   const stageRef = useRef<HTMLDivElement>(null);
   const cameraRef = useRef<HTMLDivElement>(null);
   const foregroundRef = useRef<HTMLDivElement>(null);
   const copyRef = useRef<HTMLDivElement>(null);
   const skipRef = useRef<HTMLAnchorElement>(null);
+  const image = artwork ?? artwork2x;
+  const srcSet = artwork && artwork2x ? `${artwork} 1x, ${artwork2x} 2x` : undefined;
 
   useEffect(() => {
     const journey = journeyRef.current;
@@ -132,8 +139,11 @@ export function CinematicHero({ navigation, children }: { navigation: ReactNode;
     <div className={styles.stage} ref={stageRef} data-tone="paper">
       <div className={styles.visual} aria-hidden="true">
         <div className={styles.camera} ref={cameraRef}>
-          <img src="/cinematic-panorama.webp" srcSet="/cinematic-panorama.webp 1x, /cinematic-panorama-2x.webp 2x" width={panorama.width} height={panorama.height} alt="" fetchPriority="high" />
-          <div className={styles.foreground} ref={foregroundRef} />
+          {image ? <img src={image} srcSet={srcSet} width={panorama.width} height={panorama.height} alt="" fetchPriority="high" />
+            : <div className={styles.landscape} />}
+          <div className={styles.foreground} ref={foregroundRef}>
+            {image && <img src={image} srcSet={srcSet} width={panorama.width} height={panorama.height} alt="" />}
+          </div>
         </div>
         <div className={styles.atmosphere} />
         <div className={styles.paper} />

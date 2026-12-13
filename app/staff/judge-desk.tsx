@@ -12,6 +12,7 @@ type Lookup={
   round:{rubric:{name:string;weight:number}[];opens_at:string;closes_at:string};
   project:{id:string;title:string;repo_url:string|null;demo_url:string|null;drive_url?:string|null;file_name:string|null}|null;
   evaluation:{scores:Record<string,number>;remarks:string|null;finalized_at:string|null;weighted_score:number|null}|null;
+  submissionRevised:boolean;
 };
 
 export function JudgeDesk({request}:{request:StaffApi}) {
@@ -45,14 +46,17 @@ export function JudgeDesk({request}:{request:StaffApi}) {
     const form=new FormData(event.currentTarget);
     const finalize=((event.nativeEvent as SubmitEvent).submitter as HTMLButtonElement|null)?.value==="final";
     if(finalize&&!window.confirm("Finalize your evaluation? A finalized score cannot be edited here."))return;
+    const enteredScores=Object.fromEntries(Object.entries(scores).filter(([,score])=>score!=="").map(([name,score])=>[name,Number(score)]));
+    const remarks=textField(form,"remarks");
     setBusy(true);setError("");setNotice("");
     try {
       await request("round/judge/evaluation",json({
-        teamId:result.team.id,submissionId:result.project.id,stage,finalize,remarks:textField(form,"remarks"),
-        scores:Object.fromEntries(Object.entries(scores).filter(([,score])=>score!=="").map(([name,score])=>[name,Number(score)])),
+        teamId:result.team.id,submissionId:result.project.id,stage,finalize,remarks,scores:enteredScores,
       }));
       setNotice(finalize?"Evaluation finalized.":"Draft saved.");
-      if(finalize)setResult({...result,evaluation:{scores:{},remarks:textField(form,"remarks"),finalized_at:new Date().toISOString(),weighted_score:null}});
+      setResult({...result,submissionRevised:false,evaluation:{
+        scores:enteredScores,remarks,finalized_at:finalize?new Date().toISOString():null,weighted_score:null,
+      }});
     }catch(failure){setError(errorMessage(failure));}
     finally{setBusy(false);}
   }
@@ -95,7 +99,8 @@ export function JudgeDesk({request}:{request:StaffApi}) {
           {receipt&&<a href={receipt} target="_blank" rel="noreferrer">Download (60 seconds)</a>}
         </div>
       </div>:<p>This team has no submission for this round.</p>}
-      <form className="stack" onSubmit={submit} key={stage+result.team.id}>
+      {result.submissionRevised&&<p className="notice">This team submitted a new version. Score the latest submission during the judging window.</p>}
+      <form className="stack" onSubmit={submit} key={stage+result.team.id+(result.project?.id??"")}>
         <fieldset className="stack" disabled={busy||!open||!result.project||!!result.evaluation?.finalized_at}>
           <legend>Your evaluation</legend>
           <div className="field-grid">{result.round.rubric.map(criterion=><label className="field" key={criterion.name}>

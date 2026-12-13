@@ -16,11 +16,12 @@ import { MemberAvatar } from "../voxel-art";
 import TeamPortal from "./team-portal";
 import { ParticipantNotificationCenter } from "./participant-notification-center";
 import type { ParticipantNotificationPage } from "@/lib/participant-notifications";
+import { TeamFinalResults } from "./team-final-results";
 
 type TeamView = "dashboard" | "login" | "team" | "payment" | "submission" | "round-one" | "announcements" | "results";
 type TeamMember = RosterMember & { email?: string; phone?: string; college?: string; academic_year?: string };
 const headings: Record<TeamView, string> = {
-  "round-one":"Round 1 submission", announcements:"Announcements", results:"Results and certificates", dashboard: "Team workspace", login: "Team sign-in", team: "Team details",
+  "round-one":"Round 1 submission", announcements:"Announcements", results:"Final results", dashboard: "Team workspace", login: "Team sign-in", team: "Team details",
   payment: "UPI payment", submission: "Project submissions",
 };
 const teamNavigation = [
@@ -72,12 +73,16 @@ function RevisionHistory({ latest }: { latest: ProjectReceipt }) {
   </details>;
 }
 
-export default function RoundPortal({attendance=false, allowLegacy=false, view="dashboard"}:{attendance?:boolean;allowLegacy?:boolean;view?:TeamView}) {
+export default function RoundPortal({ attendance = false, allowLegacy = false, view = "dashboard", showResultsAfterLogin = false }: {
+  attendance?: boolean; allowLegacy?: boolean; view?: TeamView; showResultsAfterLogin?: boolean;
+}) {
   const [legacy,setLegacy]=useState(false);
   const [team,setTeam]=useState<RoundStatus>();
   const [unread,setUnread]=useState(0);
   const router=useRouter();
-  useEffect(()=>{if(view==="login" && team)router.replace("/dashboard");},[view,team,router]);
+  useEffect(() => {
+    if (view === "login" && team) router.replace(showResultsAfterLogin ? "/dashboard/results" : "/dashboard");
+  }, [view, team, router, showResultsAfterLogin]);
   const [loading,setLoading]=useState(true);
   const [busy,setBusy]=useState(false);
   const [notice,setNotice]=useState("");
@@ -204,7 +209,7 @@ export default function RoundPortal({attendance=false, allowLegacy=false, view="
         <div className="actions"><button className="button secondary compact" onClick={()=>void load()}>Refresh status</button></div>
       </section>
       {view==="announcements" && <ParticipantNotificationCenter key={team.id} onUnreadChange={setUnread} />}
-      {view==="results" && <p className="panel">Final results and certificates are awaiting publication.</p>}
+      {view==="results" && <TeamFinalResults key={team.id} />}
       {view==="submission" && team.paymentStatus!=="approved" && <p className="panel">Final submission opens for payment-verified teams during the event submission window.</p>}
       {dashboard&&<section className="panel stack">
         <h2>Team progress</h2>

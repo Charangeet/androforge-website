@@ -9,6 +9,14 @@ window.addEventListener("message", event => {
 const main = document.querySelector(".realm-main");
 const get = id => document.getElementById(id);
 const dialog = get("realm-dialog");
+const assetParams = new URLSearchParams(location.search);
+const artwork = new Set((assetParams.get("artwork") ?? "").split(","));
+if (assetParams.get("pixelify") === "1") {
+  const stylesheet = document.createElement("link");
+  stylesheet.rel = "stylesheet";
+  stylesheet.href = "/fonts/pixelify.css";
+  document.head.append(stylesheet);
+}
 
 function reportRealmHeight() {
   if (main.dataset.layout && !dialog.open) {
@@ -54,12 +62,17 @@ window.addEventListener("load", reportRealmHeight);
       zones = [];
       stage = null;
       world = null;
-      carousel = createRealmCarousel(main, realms, open, reduce, index, signal);
+      carousel = createRealmCarousel(main, realms, open, reduce, index, signal, artwork);
     } else {
       carousel = null;
       main.replaceChildren(get("desktop-realms").content.cloneNode(true));
       stage = get("map-stage");
       world = get("map-world");
+      if (artwork.has("master")) {
+        stage.classList.add("has-artwork");
+        world.querySelector(".master-art").src = "assets/master.webp";
+        if (artwork.has("realm-edge-mask")) stage.classList.add("has-artwork-mask");
+      }
       buttons = [...main.querySelectorAll("[data-realm]")];
       zones = [...main.querySelectorAll("[data-zone]")];
       for (const zone of zones) {
@@ -96,8 +109,11 @@ window.addEventListener("load", reportRealmHeight);
     const realm = realms[current];
     dialog.style.setProperty("--accent", realm.accent);
     get("detail-index").textContent = `DISTRICT ${String(current + 1).padStart(2, "0")} / ${String(realms.length).padStart(2, "0")}`;
-    get("detail-image").src = `assets/${realm.id}.webp`;
-    get("detail-image").alt = `Cinematic Minecraft landscape of ${realm.realm}, with characters and themed buildings`;
+    const image = get("detail-image");
+    image.hidden = !artwork.has(realm.id);
+    if (image.hidden) image.removeAttribute("src");
+    else image.src = `assets/${realm.id}.webp`;
+    image.alt = image.hidden ? "" : `Cinematic Minecraft landscape of ${realm.realm}, with characters and themed buildings`;
     get("detail-realm").textContent = realm.realm.toUpperCase();
     get("detail-kicker").textContent = realm.realm.toUpperCase();
     get("detail-title").textContent = realm.name;

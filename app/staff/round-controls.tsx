@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { csvRow } from "@/lib/csv";
 import { useEffect, useState, type FormEvent } from "react";
 import { errorMessage, json } from "@/lib/frontend";
 import { textField } from "@/lib/round-frontend";
@@ -77,12 +78,9 @@ export function RoundControls({request,scoresOnly=false}:{request:StaffApi;score
 
   function exportScores() {
     if(!summary)return;
-    const cell=(value:unknown)=>{
-      const text=String(value??"");
-      return '"'+(/^[\s]*[=+\-@]/.test(text)?"'"+text:text).replaceAll('"','""')+'"';
-    };
-    const rows=summary.totals.map(item=>[item.team_id,item.name,item.assigned,item.finalized,item.average].map(cell).join(","));
-    const file=new Blob([["Team ID,Team,Assigned,Finalized,Mean score",...rows].join("\r\n")],{type:"text/csv;charset=utf-8"});
+    const header=csvRow(["Team ID","Team","Assigned","Finalized","Mean score"]);
+    const rows=summary.totals.map(item=>csvRow([item.team_id,item.name,item.assigned,item.finalized,item.average]));
+    const file=new Blob(["\uFEFF",header,...rows],{type:"text/csv;charset=utf-8"});
     const url=URL.createObjectURL(file);
     const link=document.createElement("a");link.href=url;link.download="judging-"+stage+".csv";link.click();
     setTimeout(()=>URL.revokeObjectURL(url),10000);
@@ -151,7 +149,7 @@ export function RoundControls({request,scoresOnly=false}:{request:StaffApi;score
             <label className="field">Judging opens (IST)<input name="opens" type="datetime-local" required defaultValue={localDate(summary.config?.opens_at)}/></label>
             <label className="field">Judging closes (IST)<input name="closes" type="datetime-local" required defaultValue={localDate(summary.config?.closes_at)}/></label>
           </div>
-          <p>Weights must total 100. The first assignment freezes the rubric and judging window.</p>
+          <p>Weights must total 100. The first assignment locks this form.</p>
           <button className="button green" disabled={busy}>Save rubric and window</button>
         </form>}
         {summary?.judges.length ? <form className="stack" onSubmit={event=>{

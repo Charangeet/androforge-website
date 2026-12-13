@@ -16,6 +16,8 @@ import { handleOrganizerReview } from "@/lib/organizer-review";
 import { publicRequestLimit } from "@/lib/public-request-limit";
 import { publicEventSettings } from "@/lib/backend";
 import { handleParticipantNotifications } from "@/lib/participant-notification-backend";
+import { handleFinalResults } from "@/lib/final-results-backend";
+import { csvRow } from "@/lib/csv";
 
 export const runtime = "nodejs";
 type Context = { params: Promise<{ action?: string[] }> };
@@ -60,6 +62,7 @@ async function handle(request: Request, context: Context): Promise<Response> {
 
     if (action?.startsWith("round/")) {
       const round = await handleParticipantNotifications(db, request, action) ??
+        await handleFinalResults(db, request, action) ??
         await handleOrganizerReview(db, request, action) ??
         await handleRoundRequest(db, request, action) ?? await handleJudgingRequest(db, request, action);
       if (round) return round;
@@ -266,14 +269,6 @@ async function handle(request: Request, context: Context): Promise<Response> {
     console.error("Backend request failed", typeof code === "string" ? code : "Provider error");
     return Response.json({ error: "Request failed" }, { status: 500 });
   }
-}
-
-function csvRow(values: unknown[]) {
-  return values.map((value) => {
-    const cell = String(value ?? "");
-    const safe = /^[\u0000-\u0020]*[=+\-@]|^[\t\r\n]/.test(cell) ? "'" + cell : cell;
-    return '"' + safe.replaceAll('"', '""') + '"';
-  }).join(",") + "\r\n";
 }
 
 function streamCsv(filename: string, columns: string[], loadPage: (offset: number, size: number) => Promise<unknown[][]>) {
