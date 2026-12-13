@@ -17,9 +17,19 @@ AndroForge is the hackathon website for Andropedia at SRM Ramapuram. It serves t
    ```
 
 3. Open [localhost:3000](http://localhost:3000). Use Node.js 24 and npm to match the development environment.
-4. For backend workflows, configure a development Supabase project as described below. For the complete visual experience, obtain the approved runtime assets from the organizers and place them under their original `public/` paths. The source-only repository excludes artwork, fonts, audio, PDFs, and reference archives.
+4. For backend workflows, configure a development Supabase project as described below. For the complete visual experience, obtain the approved runtime assets from the organizers and place them under their original `public/` paths. Most runtime artwork, fonts, audio, and downloadable PDFs are supplied in the asset pack.
 
 Run `npm run typecheck` and `npm run build` before opening a pull request. Push your feature branch to your fork and open the pull request against the official `main` branch. Run `npm start` after a production build to serve it locally.
+
+## Verify a release from a fresh checkout
+
+Ask the organizers for `androforge-runtime-assets-1eef9a1.zip`. Run the release check from a fresh checkout with Node.js 24 and PowerShell 7.4 or newer.
+
+```powershell
+pwsh -File scripts/verify-release.ps1 -AssetPack "C:/path/to/androforge-runtime-assets-1eef9a1.zip"
+```
+
+The script checks the archive’s SHA-256, restores the runtime files under `public/`, installs the locked dependencies, and runs the production build. It starts a loopback-only server and checks that all tracked and unpacked public files are served intact, including the schedule PDF. It also checks literal asset paths in application code. No Supabase or email credentials are needed for this check. When runtime artwork changes, publish a new approved pack and update the verifier’s expected SHA-256.
 
 ## Architecture
 
