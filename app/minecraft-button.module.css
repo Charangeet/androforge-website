@@ -1,0 +1,52 @@
+.button {
+  --texture: url("/overworld/wood.png");
+  --surface: #51301772;
+  --top: #d3a56e;
+  --left: #a77a49;
+  --right: #563419;
+  --bottom: #332012;
+  --corner: #edc78e;
+  position: relative;
+  display: grid;
+  place-items: center;
+  min-height: 44px;
+  padding: 7px 6px;
+  color: #fff8e9;
+  text-shadow: 2px 2px #24190f;
+  border: 3px solid;
+  border-color: var(--top) var(--right) var(--bottom) var(--left);
+  background: linear-gradient(var(--surface), var(--surface)), var(--texture) center / 112px;
+  image-rendering: pixelated;
+  box-shadow: inset 0 1px #fff2c52c, 0 4px var(--bottom), 0 6px #0008;
+  transition: filter 130ms, transform 130ms, box-shadow 130ms;
+}
+
+.button::before,
+.button::after {
+  content: "";
+  position: absolute;
+  top: 3px;
+  width: 2px;
+  height: 2px;
+  background: var(--corner);
+  box-shadow: var(--step) 0 var(--corner), 0 2px var(--corner);
+  pointer-events: none;
+}
+
+.button::before { left: 3px; --step: 2px; }
+.button::after { right: 3px; --step: -2px; }
+
+.grass {
+  --texture: url("/overworld/grass.png");
+  --surface: #31500566;
+  --top: #d2ec95;
+  --left: #96b85c;
+  --right: #405d19;
+  --bottom: #243712;
+  --corner: #edf6b6;
+}
+
+.button:hover { color: #fff; filter: brightness(1.15); transform: translateY(-1px); }
+.button:active { transform: translateY(2px); box-shadow: inset 0 1px #fff2c52c, 0 1px var(--bottom), 0 2px #0008; }
+.button:focus-visible { outline: 2px solid #ffdf81; outline-offset: 2px; }
+@media (prefers-reduced-motion: reduce) { .button { transition: none; } }

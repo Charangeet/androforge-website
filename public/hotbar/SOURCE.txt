@@ -1,0 +1,2 @@
+Sprites and inventory textures: VoxeLibre contributors and XSSheep. Source: https://github.com/VoxeLibre/VoxeLibre/tree/4492ce6ff8d856daa4567abe2ea689f4e7a39842/textures
+Attribution and licenses: see LEGAL.md and CREDITS.md. HUD composition, experience meter, recolored selection frame and chest face adapted here under CC BY-SA 3.0. https://creativecommons.org/licenses/by-sa/3.0/

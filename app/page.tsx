@@ -6,6 +6,7 @@ import { EventGuide, WorldFooter, publicWorld } from "./public-world";
 import { ApplicantJourney } from "./applicant-journey";
 import { MinecraftStonePanel } from "./minecraft-stone-panel";
 import heroStyles from "./cinematic-hero.module.css";
+import button from "./minecraft-button.module.css";
 
 export default async function Home() {
   const { content, problems, codex } = await publicWorld();
@@ -18,11 +19,11 @@ export default async function Home() {
       </h1>
       <p className={heroStyles.menuSplash}>Build. Innovate. Collaborate!</p>
       <nav className={heroStyles.menuLinks} aria-label="Hero menu">
-        <Link href="/register">Register now</Link>
-        <a href="#tracks">Explore tracks</a>
-        <a href="#timeline">Event timeline</a>
+        <Link className={`${button.button} ${button.grass}`} href="/register">Register now</Link>
+        <a className={button.button} href="#tracks">Explore tracks</a>
+        <a className={button.button} href="#timeline">Event timeline</a>
         <div className={heroStyles.menuShortcuts}>
-          <a href="#sponsors">Sponsors</a><a href="#rules">Rules</a><a href="#faq">FAQ</a>
+          <a className={button.button} href="#sponsors">Sponsors</a><a className={button.button} href="#rules">Rules</a><a className={button.button} href="#faq">FAQ</a>
         </div>
       </nav>
       <p className={heroStyles.menuDetails}>{eventDates} &middot; SRM Ramapuram</p>

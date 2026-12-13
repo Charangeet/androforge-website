@@ -23,7 +23,7 @@ export function MinecraftHotbar() {
     function shortcut(event: KeyboardEvent) {
       if (event.defaultPrevented || event.repeat || event.isComposing || event.ctrlKey || event.shiftKey || event.altKey || event.metaKey ||
         (event.target instanceof HTMLElement && (event.target.isContentEditable || event.target.closest("input,textarea,select,[role=textbox]")))) return;
-      if (/^[1-9]$/.test(event.key)) {
+      if (/^[89]$/.test(event.key)) {
         event.preventDefault();
         nav.current?.querySelector<HTMLAnchorElement>(`[data-key="${event.key}"]`)?.click();
       }
@@ -33,7 +33,7 @@ export function MinecraftHotbar() {
   }, []);
   return <div className={styles.scene}><nav ref={nav} className={styles.hud} aria-label="Inventory shortcuts">
     {items.map(([label, href, sprite], i) => <a key={href} href={href} data-key={i+1} aria-label={label}
-      aria-keyshortcuts={i < 9 ? String(i+1) : undefined} data-active={selected === i} onClick={() => select(i)}
+      aria-keyshortcuts={i === 7 || i === 8 ? String(i+1) : undefined} data-active={selected === i} onClick={() => select(i)}
       style={{left: ((i === 9 ? 3 : 31 + i*20)/212*100) + "%"}}>
       <img alt="" src={`/hotbar/${sprite}.png`} /><span>{label}</span>
     </a>)}

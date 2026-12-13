@@ -90,6 +90,9 @@
   background: linear-gradient(180deg, rgba(247, 241, 223, calc(var(--cinematic-paper) * .94)), rgba(247, 241, 223, calc(var(--cinematic-paper) * .58)) 65%, transparent);
 }
 
+/* The landing navbar is fixed and needs its own space inside the sticky stage. */
+.navigation:empty { min-height: calc(var(--landing-nav-height) + env(safe-area-inset-top) + 10px); visibility: hidden; }
+
 .navigation::before {
   content: "";
   position: absolute;
@@ -107,17 +110,18 @@
 .navigation :global(a:hover) { color: inherit; text-decoration: underline; text-underline-offset: .25em; }
 
 .copy {
+  --copy-top-padding: 32px;
   align-self: center;
   justify-self: start;
   margin-left: var(--hero-gutter);
   position: relative;
   width: min(48%, 680px);
-  padding: 32px 0 8px;
+  padding: var(--copy-top-padding) 0 8px;
   text-align: center;
   color: #fff8ef;
   text-shadow: 2px 2px #14171d;
   opacity: var(--cinematic-copy);
-  transform: translateY(var(--cinematic-copy-y, 0px));
+  transform: translateY(max(calc(-1 * var(--copy-top-padding)), var(--cinematic-copy-y, 0px)));
 }
 
 .menuKicker {
@@ -145,30 +149,12 @@
 }
 .menuLinks { display: grid; gap: 8px; width: min(100%, 440px); margin: 10px auto 0; }
 .menuShortcuts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
-.menuLinks a {
-  display: grid;
-  place-items: center;
-  min-height: 44px;
-  padding: 7px 4px;
-  color: #fff8ef;
+.menuLinks a,
+.menuDetails {
   font: 400 clamp(18px, 1.8vw, 24px)/1.2 var(--heading);
-  background: linear-gradient(#664726cf, #473018e8), url("/overworld/wood.png") center / 112px;
-  border: 3px solid;
-  border-color: #ba925c #382613 #291a0e #987646;
-  box-shadow: 0 3px #0009;
-  text-shadow: 2px 2px #191919;
+  text-transform: uppercase;
 }
-.menuLinks > a:first-child {
-  background: linear-gradient(#4e7826ec, #365821ed), url("/overworld/stone.png") center / 96px;
-  border-color: #a7ce68 #284119 #203516 #80a64f;
-}
-.menuLinks a:hover, .menuLinks a:focus-visible {
-  color: #fff;
-  background: #4e5989;
-  border-color: #d3d7ff #2f345d #454978 #aeb4ef;
-}
-.menuLinks a:active { transform: translateY(2px); }
-.menuDetails { margin: 13px 0 0; font: 700 clamp(17px, 1.6vw, 22px)/1.45 system-ui, sans-serif; font-variant-numeric: lining-nums tabular-nums; color: #fff2c7; text-shadow: 0 1px 2px #171006, 0 0 5px #171006; }
+.menuDetails { margin: 13px 0 0; color: #fff2c7; text-shadow: 0 1px 2px #171006, 0 0 5px #171006; }
 
 .footer {
   position: relative;
@@ -199,7 +185,7 @@
 @media (max-width: 650px) {
   .journey { --hero-gutter: max(17px, 5%); }
   .navigation :global(.nav) { margin-inline: var(--hero-gutter); }
-  .copy { width: min(92%, 460px); margin: 0; justify-self: center; align-self: start; padding-top: clamp(48px, 9svh, 90px); }
+  .copy { --copy-top-padding: clamp(12px, 3svh, 30px); width: min(92%, 460px); margin: 0; justify-self: center; align-self: start; }
   .paper { background: linear-gradient(#101711a8, #10171166 45%, transparent 72%); }
   .menuSplash {
     position: static;

@@ -273,21 +273,10 @@ h3 { font-size: 1rem; }
 .realm-frame { display:block; width:100%; height:100%; border:0; }
 .realm-expanded { position:fixed; inset:0; z-index:100; height:100dvh; }
 .scene:has(.realm-expanded) { isolation:auto; }
-.site-nav .nav nav { align-items:center; }
-.site-nav .menu-toggle { display:none; }
-.landing-nav { position:fixed; inset:0 0 auto; z-index:12; background:linear-gradient(#f7f1dfed,#f7f1df60); color:#233128; border:0; transition:background-color .25s,color .25s; }
-.landing-nav .brand small { color:inherit; }
-.landing-nav.solid { background:#101c29f5; color:var(--ink); }
-.site-nav a[aria-current=location] { text-decoration:underline; text-underline-offset:6px; }
-.home-world section[id] { scroll-margin-top:82px; }
+:root { --landing-nav-height: 74px; --landing-anchor-gap: 16px; }
+.home-world :is(section[id], .jump-target[id], #rules) { scroll-margin-top:calc(var(--landing-nav-height) + env(safe-area-inset-top) + var(--landing-anchor-gap)); }
 .treasure { background: #35291dcc; border-color:#9b784a #59412b #493424 #876540; }
 .registration-gate { background: #10251dc7; }
-@media(max-width:900px){
- .site-nav .nav { flex-wrap:nowrap; min-height:58px; }
- .site-nav .menu-toggle { display:block; padding:8px 12px; color:inherit; border:1px solid currentColor; background:transparent; }
- .site-nav .nav nav { position:absolute; top:100%; inset-inline:0; display:none; padding:16px; background:#101c29; color:var(--ink); }
- .site-nav .nav nav[data-open=true] { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); }
- .site-nav nav a { padding:7px; }
-}
+@media(max-width:800px){ :root { --landing-nav-height: 112px; } }
 
 .shell.section > :is(h2,p), .footer { text-shadow: 0 1px 1px #080e19, 0 0 4px #080e19; }
