@@ -3,6 +3,7 @@ import { HttpError, readJson, staff, uuid, type Database } from "./backend";
 import { criteriaInput, projectBucket } from "./round-workflow";
 import { signedPresentation } from "./project-storage";
 import { powerpointText } from "./pptx";
+import { publicRoundSettings } from "./round-backend";
 
 const candidateFields = "team_id,name,college,track,result_rank,result_status,submission_id,title,version,created_at,completed_passes,final_score";
 const reviewPrefix = "round/admin/evaluations";
@@ -19,11 +20,11 @@ export async function handleOrganizerReview(db: Database, request: Request, acti
     const page = pageInput.parse(params.get("page") ?? "0");
     const filter = z.enum(filters).parse(params.get("filter") ?? "all");
     const search = z.string().trim().max(120).parse(params.get("q") ?? "");
-    let candidates = db.from("round_one_review_queue").select(candidateFields, { count: "exact" });
+    let candidates = db.from("round_one_review_queue").select(candidateFields);
     if (filter !== "all") candidates = candidates.eq("completed_passes", filters.indexOf(filter) - 1);
     if (search) candidates = candidates.ilike("name", "%" + search.replace(/[\\%_]/g, "\\$&") + "%");
     const [rows, counts, configuration] = await Promise.all([
-      candidates.order("completed_passes").order("created_at").order("team_id").range(page * 30, page * 30 + 29),
+      candidates.order("completed_passes").order("created_at").order("team_id").range(page * 30, page * 30 + 30),
       db.rpc("organizer_review_counts"),
       db.from("round_settings").select("organizer_rubric,round_one_closes_at,results_open_at,primary_closes_at,results_published_at")
         .eq("singleton", true).single(),
@@ -33,8 +34,8 @@ export async function handleOrganizerReview(db: Database, request: Request, acti
     if (configuration.error) throw configuration.error;
     const settings = configuration.data;
     return Response.json({
-      teams: rows.data,
-      count: rows.count ?? 0,
+      teams: rows.data.slice(0, 30),
+      hasMore: rows.data.length > 30,
       counts: counts.data,
       settings: {
         rubric: settings.organizer_rubric ? criteriaInput.parse(settings.organizer_rubric) : null,
@@ -52,6 +53,7 @@ export async function handleOrganizerReview(db: Database, request: Request, acti
     const { rubric } = z.object({ rubric: criteriaInput }).parse(await readJson(request));
     const result = await db.rpc("configure_organizer_rubric", { p_admin: organizer, p_rubric: rubric });
     if (result.error) throw result.error;
+    if (result.data === "saved") publicRoundSettings.invalidate();
     return Response.json({ result: result.data }, { status: result.data === "saved" ? 200 : 409 });
   }
 
@@ -61,7 +63,7 @@ export async function handleOrganizerReview(db: Database, request: Request, acti
     if (candidate.error) throw candidate.error;
     if (!candidate.data) throw new HttpError(404, "Round 1 submission not found");
     const [project, history] = await Promise.all([
-      db.from("project_submissions").select("repo_url,file_name,object_path").eq("id", candidate.data.submission_id).single(),
+      db.from("project_submissions").select("repo_url,demo_url,file_name,object_path").eq("id", candidate.data.submission_id).single(),
       db.from("round_one_reviews").select("pass,reviewer,scores,total,remarks,reviewed_at")
         .eq("submission_id", candidate.data.submission_id).order("pass"),
     ]);
@@ -79,7 +81,7 @@ export async function handleOrganizerReview(db: Database, request: Request, acti
       }
       presentation = { name, download, preview };
     }
-    return Response.json({ team: candidate.data, repo: project.data.repo_url, presentation, history: history.data });
+    return Response.json({ team: candidate.data, repo: project.data.repo_url, driveUrl: project.data.demo_url, presentation, history: history.data });
   }
 
   if (action === reviewPrefix + "/score" && method === "POST") {

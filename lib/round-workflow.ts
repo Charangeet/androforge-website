@@ -80,11 +80,21 @@ const repoUrl = z.url({ protocol: /^https$/ }).max(500).refine((value) => {
 }, "Enter an HTTPS link to a GitHub repository");
 
 export const stageInput = z.enum(["round_one", "final"]);
-export const projectInput = z.object({
+export const drivePresentationUrl = z.string().trim().max(1000).url({ protocol: /^https$/ }).refine(value => {
+  const url = new URL(value);
+  return url.hostname === "drive.google.com" && !url.username && !url.password && !url.port &&
+    (/^\/file\/d\/[\w-]+\/(?:view|preview|edit)\/?$/.test(url.pathname) ||
+      (url.pathname === "/open" && /^[\w-]+$/.test(url.searchParams.get("id") ?? "")));
+}, "Paste a Google Drive file link for your PPTX or PDF");
+
+export const roundOneProjectInput = z.strictObject({
   title: label,
   repoUrl: repoUrl.optional(),
+  driveUrl: drivePresentationUrl,
+});
+
+export const finalProjectInput = roundOneProjectInput.extend({
   demoUrl: z.url({ protocol: /^https$/ }).max(500).optional(),
-  uploadId: z.uuid().optional(),
 });
 
 export const paymentTermsInput = z.object({
@@ -116,7 +126,7 @@ export type RoundMember = z.input<typeof roundMemberInput>;
 export type RoundPaymentTerms = z.infer<typeof paymentTermsInput>;
 export type ProjectReceipt = {
   id: string; stage: "round_one" | "final"; version: number; title: string;
-  repo_url: string | null; demo_url: string | null; file_name: string | null; created_at: string;
+  repo_url: string | null; demo_url: string | null; drive_url?: string | null; file_name: string | null; created_at: string;
 };
 export type RoundPublic = {
   registrationOpen: boolean; registrationOpensAt: string; roundOneClosesAt: string;

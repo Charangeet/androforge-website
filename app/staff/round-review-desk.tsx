@@ -29,11 +29,12 @@ type Workspace = {
   team: Candidate;
   repo: string | null;
   presentation: { name: string; download: string; preview: string | null } | null;
+  driveUrl: string | null;
   history: Review[];
 };
 type Queue = {
   teams: Candidate[];
-  count: number;
+  hasMore: boolean;
   counts: Record<Exclude<Filter, "all"> | "total", number>;
   settings: {
     rubric: Criterion[] | null; closesAt: string; resultsOpenAt: string; resultsPublishedAt: string | null;
@@ -303,7 +304,7 @@ export function RoundReviewDesk({ request }: { request: StaffApi }) {
     </table></div> : <p>{queue ? "No submissions match this queue." : "Loading Round 1 submissions…"}</p>}
     <div className="actions">
       <button className="button secondary compact" disabled={page === 0} onClick={() => setPage(page - 1)}>Previous</button>
-      <button className="button secondary compact" disabled={!queue || (page + 1) * 30 >= queue.count} onClick={() => setPage(page + 1)}>Next</button>
+      <button className="button secondary compact" disabled={!queue?.hasMore} onClick={() => setPage(page + 1)}>Next</button>
     </div>
 
     {workspace && recent && <section className="panel stack">
@@ -312,6 +313,8 @@ export function RoundReviewDesk({ request }: { request: StaffApi }) {
       <div className="review-workspace">
         <div className="stack">
           <h3>Submission evidence</h3>
+          {workspace.driveUrl && <a className="button secondary compact" href={workspace.driveUrl}
+            target="_blank" rel="noreferrer">Open presentation in Google Drive</a>}
           {workspace.repo && <a className="button secondary compact" href={workspace.repo}
             target="_blank" rel="noreferrer">Open GitHub repository</a>}
           {workspace.presentation && <>

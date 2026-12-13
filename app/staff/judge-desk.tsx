@@ -10,7 +10,7 @@ type Stage="round_one"|"final";
 type Lookup={
   team:{id:string;reference_id:string;name:string;track:string};
   round:{rubric:{name:string;weight:number}[];opens_at:string;closes_at:string};
-  project:{id:string;title:string;repo_url:string|null;demo_url:string|null;file_name:string|null}|null;
+  project:{id:string;title:string;repo_url:string|null;demo_url:string|null;drive_url?:string|null;file_name:string|null}|null;
   evaluation:{scores:Record<string,number>;remarks:string|null;finalized_at:string|null;weighted_score:number|null}|null;
   submissionRevised:boolean;
 };
@@ -89,8 +89,9 @@ export function JudgeDesk({request}:{request:StaffApi}) {
       {result.project?<div className="stack">
         <h3>{result.project.title}</h3>
         <div className="actions">
+          {result.project.drive_url&&<a href={result.project.drive_url} target="_blank" rel="noreferrer">Open presentation in Google Drive</a>}
           {result.project.repo_url&&<a href={result.project.repo_url} target="_blank" rel="noreferrer">GitHub repository</a>}
-          {result.project.demo_url&&<a href={result.project.demo_url} target="_blank" rel="noreferrer">Demo</a>}
+          {result.project.demo_url&&<a href={result.project.demo_url} target="_blank" rel="noreferrer">{stage === "round_one" ? "Open presentation in Google Drive" : "Demo"}</a>}
           {result.project.file_name&&<button className="button secondary compact" onClick={async()=>{
             try{const value=await request<{url:string}>("round/judge/presentation",json({stage,teamId:result.team.id,submissionId:result.project?.id}));setReceipt(value.url);}
             catch(failure){setError(errorMessage(failure));}

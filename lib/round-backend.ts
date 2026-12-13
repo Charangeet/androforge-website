@@ -3,17 +3,17 @@ import { after } from "next/server";
 import QRCode from "qrcode";
 import { z } from "zod";
 import {
-  deliverEmailJobs, entryPass, entryPassSecret, hashPass, HttpError, readJson, registrationStatusToken,
+  database, deliverEmailJobs, entryPass, entryPassSecret, hashPass, HttpError, readJson, registrationStatusToken,
   paymentUploadKey, removeUnlinkedProof, resolveTeamId, saveProof, staff, storedTeamAccessCode, teamAccessCode, teamAccessHash, teamPass, teamReferenceInput, uuid, verifyUploadChallenge, type Database,
 } from "./backend";
-import { issueProjectUpload, storePresentation, unlinkUnusedPresentation } from "./project-storage";
-import { normalizeUniversity, paymentTermsInput, problemsInput, projectBucket, projectInput, registrationProblemRelease, roundTeamInput, stageInput, teamCredentials, type RegistrationResult } from "./round-workflow";
+import { normalizeUniversity, paymentTermsInput, problemsInput, finalProjectInput, registrationProblemRelease, roundOneProjectInput, roundTeamInput, stageInput, teamCredentials, type RegistrationResult } from "./round-workflow";
 import { currentTrackName, paymentInput, proofBucket } from "./workflow";
+import { publicSettingsCache } from "./public-settings-cache";
 
 const cookieName = "andropedia_team_session";
 const sessionMs = 12 * 60 * 60 * 1000;
 const submissionInput = z.object({ submissionId: uuid, submissionKey: uuid });
-const receiptFields = "id,stage,version,title,repo_url,demo_url,file_name,created_at";
+const receiptFields = "id,stage,version,title,repo_url,demo_url,drive_url,file_name,created_at";
 const teamFields = "id,reference_id,name,track,status_token,access_hash,access_version,pass_hash,payment_status,result_status,result_rank,payment_wave,payment_deadline,expected_amount_paise,payment_terms";
 const settingsFields = "registration_test_until,registration_opens_at,problems_open_at,round_one_closes_at,results_open_at,primary_closes_at,backup_closes_at,final_email_at,results_published_at,payment,problems,max_presentation_bytes,final_opens_at,final_closes_at";
 
@@ -39,7 +39,16 @@ function isBetween(opens: string | null, closes: string | null) {
   return !!opens && !!closes && at >= Date.parse(opens) && at < Date.parse(closes);
 }
 
-function registrationOpen(settings: Awaited<ReturnType<typeof roundSettings>>) {
+export const publicRoundSettings = publicSettingsCache(async () => {
+  const { data, error } = await database().from("round_settings")
+    .select("registration_test_until,registration_opens_at,problems_open_at,round_one_closes_at,results_published_at,problems,max_presentation_bytes,organizer_rubric")
+    .eq("singleton", true).single();
+  if (error) throw error;
+  return data;
+});
+
+function registrationOpen(settings: Pick<Awaited<ReturnType<typeof roundSettings>>,
+  "registration_opens_at" | "registration_test_until" | "round_one_closes_at">) {
   return isBetween(settings.registration_opens_at, settings.round_one_closes_at) ||
     (Date.now() < Date.parse(settings.registration_test_until ?? "") && Date.now() < Date.parse(settings.round_one_closes_at));
 }
@@ -72,8 +81,10 @@ function removeIncoming(db: Database, bucket: string, id?: string) {
 
 function registrationRecord(db: Database, teamId: string) {
   return db.from("teams")
-    .select("id,reference_id,status_token,access_version,access_hash,created_at,name,track,participants(position,name),project_submissions(stage,file_name,repo_url)")
-    .eq("id", teamId).eq("project_submissions.stage", "round_one");
+    .select("id,reference_id,status_token,access_version,access_hash,created_at,name,track,participants(position,name),project_submissions(stage,file_name,repo_url,demo_url)")
+    .eq("id", teamId).eq("project_submissions.stage", "round_one")
+    .order("version", { referencedTable: "project_submissions", ascending: false })
+    .limit(1, { referencedTable: "project_submissions" });
 }
 
 async function previousRegistration(db: Database, input: z.infer<typeof submissionInput>) {
@@ -110,7 +121,7 @@ async function paymentAvailable(db: Database, team: RoundTeam) {
 export async function handleRoundRequest(db: Database, request: Request, action: string) {
   const method = request.method;
   if (action === "round/config" && method === "GET") {
-    const settings = await roundSettings(db);
+    const settings = await publicRoundSettings.read();
     return Response.json({
       registrationOpen: registrationOpen(settings),
       registrationOpensAt: settings.registration_opens_at, roundOneClosesAt: settings.round_one_closes_at,
@@ -129,13 +140,15 @@ export async function handleRoundRequest(db: Database, request: Request, action:
 
   if (action === "round/login" && method === "POST") {
     const input = teamCredentials.parse(await readJson(request));
-    const key = createHmac("sha256", entryPassSecret()).update("login:" + normalizeUniversity(input.name)).digest("hex");
-    const limit = await db.rpc("claim_round_login", { p_key: key });
-    if (limit.error) throw limit.error;
-    if (!limit.data) throw new HttpError(429, "Too many sign-in attempts. Please try again in 15 minutes.");
     const { data, error } = await db.from("teams").select("id,status_token,access_version,access_hash")
       .eq("name_key", normalizeUniversity(input.name)).not("access_hash", "is", null).maybeSingle();
     if (error) throw error;
+    if (data) {
+      const key = createHmac("sha256", entryPassSecret()).update("login:" + normalizeUniversity(input.name)).digest("hex");
+      const limit = await db.rpc("claim_round_login", { p_key: key });
+      if (limit.error) throw limit.error;
+      if (!limit.data) throw new HttpError(429, "Too many sign-in attempts. Please try again in 15 minutes.");
+    }
     const hash = input.code.length === 6 ? teamAccessHash(data?.status_token ?? "", input.code) : hashPass(input.code);
     if (!data || data.access_hash.length !== hash.length || !timingSafeEqual(Buffer.from(data.access_hash, "utf8"), Buffer.from(hash, "utf8"))) {
       throw new HttpError(401, "Team name or private code is incorrect");
@@ -149,7 +162,7 @@ export async function handleRoundRequest(db: Database, request: Request, action:
 
   if (action === "round/register" && method === "POST") {
     const input = submissionInput.extend({
-      team: roundTeamInput, project: projectInput.optional(), captcha: z.string().max(2048).optional(),
+      team: roundTeamInput, project: roundOneProjectInput.optional(), captcha: z.string().max(2048).optional(),
     }).parse(await readJson(request));
     const { status, code, existing } = await previousRegistration(db, input);
     const settings = await roundSettings(db);
@@ -158,7 +171,7 @@ export async function handleRoundRequest(db: Database, request: Request, action:
       name: team.name,
       track: currentTrackName(team.track),
       memberNames: team.participants.sort((a, b) => a.position - b.position).map(member => member.name),
-      submission: team.project_submissions.some(project => project.file_name) ? "presentation"
+      submission: team.project_submissions.some(project => project.demo_url || project.file_name) ? "presentation"
         : team.project_submissions.some(project => project.repo_url) ? "repository" : "pending",
       code,
       problemsOpenAt: Date.now() < Date.parse(settings.problems_open_at)
@@ -171,53 +184,34 @@ export async function handleRoundRequest(db: Database, request: Request, action:
     }
     if (!registrationOpen(settings)) throw new HttpError(409, "Registration is closed");
     if (input.project && !isBetween(settings.problems_open_at, settings.round_one_closes_at)) throw new HttpError(409, "Round 1 submissions are closed");
-    if (input.project && !input.project.uploadId && !input.project.repoUrl) throw new HttpError(400, "Add a presentation or a GitHub repository");
-    if (!input.project?.uploadId) await verifyUploadChallenge(input.captcha);
-    const file = input.project?.uploadId ? await storePresentation(db, input.project.uploadId, settings.max_presentation_bytes) : undefined;
-    try {
-      const result = await db.rpc("register_round_one", {
-        p_id: input.submissionId, p_status: status, p_access_hash: teamAccessHash(status, code),
-        p_team: { ...input.team, consentVersion: "androforge-round-one-2027" },
-        p_project: input.project ? { title: input.project.title, repoUrl: input.project.repoUrl, ...file } : null,
-      });
-      if (result.error?.code === "23505" && result.error.message.includes("teams_name_key_unique")) {
-        throw new HttpError(409, "That team name is already taken. Choose another.");
-      }
-      if (result.error) throw result.error;
-      if (result.data !== "received") return Response.json({ result: result.data }, { status: 409 });
-      removeIncoming(db, projectBucket, input.project?.uploadId);
-      deliverRoundEmail(db, input.submissionId);
-      const registered = await registrationRecord(db, input.submissionId).single();
-      if (registered.error) throw registered.error;
-      return Response.json(receipt(registered.data), {
-        status: 201, headers: { "Set-Cookie": sessionCookie(request, input.submissionId) },
-      });
-    } finally {
-      if (file) await unlinkUnusedPresentation(db, file.objectPath);
+    const localHosts = ["localhost", "127.0.0.1", "[::1]"];
+    const localRegistration = [request.url, process.env.APP_URL ?? request.url]
+      .every(value => localHosts.includes(new URL(value).hostname));
+    await verifyUploadChallenge(input.captcha, process.env.NODE_ENV === "production" && !localRegistration);
+    const result = await db.rpc("register_round_one", {
+      p_id: input.submissionId, p_status: status, p_access_hash: teamAccessHash(status, code),
+      p_team: { ...input.team, consentVersion: "androforge-round-one-2027" },
+      p_project: input.project ? { title: input.project.title, repoUrl: input.project.repoUrl, demoUrl: input.project.driveUrl } : null,
+    });
+    if (result.error?.code === "23505" && result.error.message.includes("teams_name_key_unique")) {
+      throw new HttpError(409, "That team name is already taken. Choose another.");
     }
-  }
-
-  if (action === "round/presentation-upload" && method === "POST") {
-    const { stage, registration, captcha } = z.object({
-      stage: stageInput, registration: z.boolean().optional(), captcha: z.string().max(2048).optional(),
-    }).parse(await readJson(request));
-    const settings = await roundSettings(db);
-    if (registration) {
-      if (stage !== "round_one" || !isBetween(settings.problems_open_at, settings.round_one_closes_at)) throw new HttpError(409, "Round 1 submissions are closed");
-    } else {
-      const team = await currentTeam(db, request);
-      if (stage === "round_one" ? !isBetween(settings.problems_open_at, settings.round_one_closes_at) :
-        team.payment_status !== "approved" || !isBetween(settings.final_opens_at, settings.final_closes_at)) {
-        throw new HttpError(409, "Project submissions are closed");
-      }
-    }
-    await verifyUploadChallenge(captcha);
-    return Response.json(await issueProjectUpload(db));
+    if (result.error) throw result.error;
+    if (result.data !== "received") return Response.json({ result: result.data }, { status: 409 });
+    deliverRoundEmail(db, input.submissionId);
+    const registered = await registrationRecord(db, input.submissionId).single();
+    if (registered.error) throw registered.error;
+    return Response.json(receipt(registered.data), {
+      status: 201, headers: { "Set-Cookie": sessionCookie(request, input.submissionId) },
+    });
   }
 
   if (action === "round/project" && method === "POST") {
     const team = await currentTeam(db, request);
-    const { stage, requestId, project } = z.object({ stage: stageInput, requestId: uuid, project: projectInput }).parse(await readJson(request));
+    const { stage, requestId, project } = z.discriminatedUnion("stage", [
+      z.object({ stage: z.literal("round_one"), requestId: uuid, project: roundOneProjectInput }),
+      z.object({ stage: z.literal("final"), requestId: uuid, project: finalProjectInput }),
+    ]).parse(await readJson(request));
     const previous = await db.from("project_submissions").select(receiptFields)
       .eq("team_id", team.id).eq("stage", stage).eq("request_id", requestId).maybeSingle();
     if (previous.error) throw previous.error;
@@ -227,28 +221,40 @@ export async function handleRoundRequest(db: Database, request: Request, action:
       team.payment_status !== "approved" || !isBetween(settings.final_opens_at,settings.final_closes_at)) {
       throw new HttpError(409,"Project submissions are closed");
     }
-    const file = project.uploadId ? await storePresentation(db, project.uploadId, settings.max_presentation_bytes) : undefined;
-    try {
-      const result = await db.rpc("save_project_submission", {
-        p_team: team.id, p_stage: stage, p_request: requestId,
-        p_project: { title: project.title, repoUrl: project.repoUrl, demoUrl: stage === "final" ? project.demoUrl : undefined, ...file },
-      });
-      if (result.error) throw result.error;
-      if (result.data?.result !== "saved") return Response.json({ result: result.data?.result }, { status: 409 });
-      removeIncoming(db, projectBucket, project.uploadId);
-      deliverRoundEmail(db, team.id);
-      return Response.json({ submission: result.data.submission });
-    } finally {
-      if (file) await unlinkUnusedPresentation(db, file.objectPath);
-    }
+    const result = await db.rpc("save_project_submission", {
+      p_team: team.id, p_stage: stage, p_request: requestId,
+      p_project: { title: project.title, repoUrl: project.repoUrl,
+        demoUrl: stage === "round_one" ? project.driveUrl : "demoUrl" in project ? project.demoUrl : undefined,
+        driveUrl: stage === "final" ? project.driveUrl : undefined },
+    });
+    if (result.error) throw result.error;
+    if (result.data?.result !== "saved") return Response.json({ result: result.data?.result }, { status: 409 });
+    deliverRoundEmail(db, team.id);
+    return Response.json({ submission: result.data.submission });
+  }
+
+  if (action === "round/project-history" && method === "GET") {
+    const team = await currentTeam(db, request);
+    const params = new URL(request.url).searchParams;
+    const stage = stageInput.parse(params.get("stage"));
+    const cursor = z.coerce.number().int().positive().max(2_147_483_647).parse(params.get("before"));
+    const { data, error } = await db.from("project_submissions").select(receiptFields)
+      .eq("team_id", team.id).eq("stage", stage).lt("version", cursor)
+      .order("version", { ascending: false }).limit(11);
+    if (error) throw error;
+    return Response.json({ items: data.slice(0, 10), next: data.length > 10 ? data[9].version : null });
   }
 
   if (action === "round/status" && method === "GET") {
     const team = await currentTeam(db, request);
     const settings = await roundSettings(db);
-    const { data: projects, error } = await db.from("project_submissions").select(receiptFields)
-      .eq("team_id", team.id).order("version", { ascending: false });
-    if (error) throw error;
+    const latest = await Promise.all(["round_one", "final"].map(stage =>
+      db.from("project_submissions").select(receiptFields).eq("team_id", team.id).eq("stage", stage)
+        .order("version", { ascending: false }).limit(1).maybeSingle()));
+    const projects = latest.flatMap(({ data, error }) => {
+      if (error) throw error;
+      return data ? [data] : [];
+    });
     const approved = team.payment_status === "approved";
     const canPay = await paymentAvailable(db, team);
     const terms = team.payment_terms ? paymentTermsInput.parse(team.payment_terms) : null;
@@ -306,10 +312,14 @@ export async function handleRoundRequest(db: Database, request: Request, action:
     }).parse(await readJson(request));
     if (payment.amountPaise !== team.expected_amount_paise) throw new HttpError(400, "The amount must match the invited team's fee");
     const uploadKey = paymentUploadKey(team.id, uploadId);
+    const attempt = await db.rpc("claim_round_login", { p_key: "payment-submit:" + team.id });
+    if (attempt.error) throw attempt.error;
+    if (!attempt.data) throw new HttpError(429, "Too many receipt submissions. Try again in 15 minutes.");
     const proof = await saveProof(db, uploadKey, payment);
     try {
       const result = await db.rpc("submit_invited_payment", { p_team: team.id, p_pass_hash: hashPass(entryPass(team.status_token)), ...proof });
       if (result.error) throw result.error;
+      if (result.data === "revision_limit") throw new HttpError(409, "Contact finance to resolve your payment receipt.");
       if (result.data === "duplicate_reference") throw new HttpError(409, "This UTR is already linked to another team. If your bank record shows this UTR, contact the organizers.");
       if (result.data === "released_reference") throw new HttpError(409, "Finance has rejected this UTR for your team. Use the reference from your own bank receipt.");
       if (result.data !== "pending") return Response.json({ result: result.data }, { status: 409 });
@@ -340,6 +350,7 @@ export async function handleRoundRequest(db: Database, request: Request, action:
     }
     const result = await db.from("round_settings").update(updates).eq("singleton", true);
     if (result.error) throw result.error;
+    publicRoundSettings.invalidate();
     return Response.json({ saved: true });
   }
 
@@ -353,7 +364,10 @@ export async function handleRoundRequest(db: Database, request: Request, action:
     }
     const result = await db.rpc("publish_scored_round_results", { p_ranked: rankings,p_admin:id });
     if (result.error) throw result.error;
-    if (result.data === "published") deliverRoundEmail(db);
+    if (result.data === "published") {
+      publicRoundSettings.invalidate();
+      deliverRoundEmail(db);
+    }
     return Response.json({ result: result.data }, { status: result.data === "published" ? 200 : 409 });
   }
 

@@ -7,6 +7,7 @@ import { eventContent, maxProofBytes, paymentInput, proofBucket, turnstileAction
 import { paymentTermsInput, registrationProblemRelease, type RegistrationSchedule } from "./round-workflow";
 import { participantEmail } from "./email-templates";
 import { finalAwardLabels } from "./final-results";
+import { publicSettingsCache } from "./public-settings-cache";
 
 export class HttpError extends Error {
   constructor(public status: number, message: string) { super(message); }
@@ -54,9 +55,9 @@ export async function resolveTeamId(db: Database, reference: string) {
 }
 export const passInput = z.union([uuid, z.string().regex(/^v1\.[a-f0-9]{64}$/)]);
 
-export async function verifyUploadChallenge(captcha?: string) {
+export async function verifyUploadChallenge(captcha?: string, required = false) {
   const secret = process.env.TURNSTILE_SECRET_KEY?.trim();
-  if (!secret && !process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY) return;
+  if (!required && !secret && !process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY) return;
   if (!secret || !process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY) throw new HttpError(503, "Upload verification is not configured");
   if (!captcha) throw new HttpError(400, "Complete upload verification and try again");
   let response: Response;
@@ -141,6 +142,8 @@ export async function eventSettings(db: Database) {
   return { content: eventContent.parse(data.content ?? {}) };
 }
 
+export const publicEventSettings = publicSettingsCache(() => eventSettings(database()));
+
 export async function readJson(request: Request): Promise<unknown> {
   const limit = 256_000;
   if (Number(request.headers.get("content-length")) > limit) throw new HttpError(413, "Request is too large");
@@ -190,11 +193,11 @@ export async function saveProof(db: Database, incomingKey: string, payment: z.in
   try {
     // Decode the entire receipt and strip metadata and any untrusted trailing bytes.
     screenshot = await sharp(bytes, { limitInputPixels: 20_000_000, failOn: "warning" })
-      .autoOrient().webp({ lossless: true }).toBuffer();
+      .autoOrient().resize({ width: 2000, height: 2400, fit: "inside", withoutEnlargement: true }).webp({ quality: 86 }).toBuffer();
   } catch {
     throw new HttpError(400, "Choose a readable PNG, JPEG or WebP screenshot");
   }
-  if (screenshot.length > maxProofBytes) throw new HttpError(400, "Crop the screenshot to the transaction details and upload it again");
+  if (screenshot.length > 2_000_000) throw new HttpError(400, "Crop the screenshot to the transaction details and upload it again");
   const path = randomUUID() + ".webp";
   const uploaded = await bucket.upload(path, screenshot, { contentType: "image/webp" });
   if (uploaded.error) throw uploaded.error;
@@ -228,17 +231,21 @@ export function checkJobSecret(request: Request) {
 }
 
 export async function deliverEmailJobs(db: Database, teamId?: string) {
-  // Postgres also sets next_attempt_at, so use its clock to find jobs due now.
-  let query = db.from("email_jobs")
+  if (process.env.STAGING_DISABLE_EMAIL === "true") return { sent: 0, pending: 0 };
+  const lease = randomUUID();
+  const claimed = await db.rpc("claim_regular_emails", { p_lease: lease, p_team: teamId ?? null });
+  if (claimed.error) throw claimed.error;
+  if (!claimed.data.length) return { sent: 0, pending: 0 };
+  const { data: jobs, error } = await db.from("email_jobs")
     .select("id,kind,attempts,payment_reviews(note),project_submissions(stage,version,title,created_at),teams!inner(id,reference_id,name,captain_email,pass_hash,status_token,access_hash,access_version,created_at,payment_deadline,expected_amount_paise,payment_terms,participants(position,name))")
-    .is("sent_at", null).is("cancelled_at", null).lte("next_attempt_at", "now").order("next_attempt_at").order("created_at").order("id").limit(10);
-  if (teamId) query = query.eq("team_id", teamId);
-  const { data: jobs, error } = await query;
+    .in("id", claimed.data).eq("lease", lease).is("cancelled_at", null)
+    .order("next_attempt_at").order("created_at").order("id");
   if (error) throw error;
   let sent = 0;
   let registrationSchedule: RegistrationSchedule | undefined;
   for (const job of jobs) {
     let failure = "Email configuration or network error";
+    let permanent = false;
     try {
       const team = z.object({
         id: uuid, reference_id: shortTeamReference, name: z.string(), captain_email: z.email(), pass_hash: z.string().nullable(), status_token: uuid,
@@ -335,9 +342,11 @@ export async function deliverEmailJobs(db: Database, teamId?: string) {
         /idempotency/i.test(rejected.message ?? "");
       if (!response.ok && !alreadyAccepted) {
         failure = "Email provider returned HTTP " + response.status;
+        permanent = response.status >= 400 && response.status < 500 && ![401, 403, 408, 429].includes(response.status);
       } else {
-        const { error: updateError } = await db.from("email_jobs").update({ sent_at: new Date().toISOString(), last_error: null })
-          .eq("id", job.id).is("sent_at", null);
+        const { error: updateError } = await db.from("email_jobs")
+          .update({ sent_at: new Date().toISOString(), last_error: null, lease: null, lease_until: null })
+          .eq("id", job.id).eq("lease", lease).is("sent_at", null);
         if (updateError) throw updateError;
         sent++;
         continue;
@@ -347,8 +356,9 @@ export async function deliverEmailJobs(db: Database, teamId?: string) {
     }
     const retryAt = new Date(Date.now() + Math.min(360, 2 ** Math.min(job.attempts + 1, 9)) * 60_000);
     const { error: retryError } = await db.from("email_jobs")
-      .update({ attempts: job.attempts + 1, last_error: failure, next_attempt_at: retryAt.toISOString() })
-      .eq("id", job.id).eq("attempts", job.attempts).is("sent_at", null);
+      .update({ attempts: job.attempts + 1, last_error: failure, next_attempt_at: retryAt.toISOString(),
+        failed_at: permanent || job.attempts + 1 >= 5 ? new Date().toISOString() : null, lease: null, lease_until: null })
+      .eq("id", job.id).eq("lease", lease).is("sent_at", null);
     if (retryError) throw retryError;
   }
   return { sent, pending: jobs.length - sent };

@@ -10,9 +10,11 @@ import {
 } from "@/lib/backend";
 import { eventContent, paymentInput, proofBucket, tracks, currentTrackName, trackFilterNames } from "@/lib/workflow";
 import { handleRoundRequest } from "@/lib/round-backend";
-import { projectBucket } from "@/lib/round-workflow";
+import { drivePresentationUrl, projectBucket } from "@/lib/round-workflow";
 import { handleJudgingRequest } from "@/lib/judging-backend";
 import { handleOrganizerReview } from "@/lib/organizer-review";
+import { publicRequestLimit } from "@/lib/public-request-limit";
+import { publicEventSettings } from "@/lib/backend";
 import { handleParticipantNotifications } from "@/lib/participant-notification-backend";
 import { handleFinalResults } from "@/lib/final-results-backend";
 import { csvRow } from "@/lib/csv";
@@ -52,6 +54,10 @@ async function handle(request: Request, context: Context): Promise<Response> {
     const action = (await context.params).action?.join("/");
     const method = request.method;
     if (action === "health" && method === "GET") return Response.json({ ok: true });
+    const retryAfter = publicRequestLimit(request, action ?? "");
+    if (retryAfter) return Response.json({ error: "Too many requests. Please try again shortly." }, {
+      status: 429, headers: { "Retry-After": String(retryAfter) },
+    });
     const db = database();
 
     if (action?.startsWith("round/")) {
@@ -231,12 +237,18 @@ async function handle(request: Request, context: Context): Promise<Response> {
       const input = z.object({ content: eventContent }).parse(await readJson(request));
       const { error } = await db.from("event_settings").update(input).eq("singleton", true);
       if (error) throw error;
+      publicEventSettings.invalidate();
       return Response.json({ saved: true });
     }
 
     if (action === "staff/export" && method === "GET") {
       await staff(db, request, ["admin"]);
       return exportParticipants(db);
+    }
+
+    if (action === "staff/export-registrations" && method === "GET") {
+      await staff(db, request, ["admin"]);
+      return exportRegistrations(db);
     }
 
     if (action === "jobs/email" && method === "POST") {
@@ -259,35 +271,70 @@ async function handle(request: Request, context: Context): Promise<Response> {
   }
 }
 
-function exportParticipants(db: Database) {
+function streamCsv(filename: string, columns: string[], loadPage: (offset: number, size: number) => Promise<unknown[][]>) {
   const encoder = new TextEncoder();
+  const pageSize = 250;
   let offset = 0;
   const body = new ReadableStream<Uint8Array>({
     start(controller) {
-      controller.enqueue(encoder.encode("\uFEFF" + csvRow([
-        "Team reference", "Team", "Track", "Payment", "Member", "Email", "Phone",
-        "College", "Department", "Year", "Roll number", "Checked in at (UTC)",
-      ])));
+      controller.enqueue(encoder.encode("\uFEFF" + csvRow(columns)));
     },
     async pull(controller) {
-      const { data, error } = await db.from("participants").select(
-        "name,email,phone,college,department,academic_year,roll_number,teams!inner(reference_id,name,track,payment_status),attendance(checked_in_at)",
-      ).order("team_id").order("position").range(offset, offset + 249);
-      if (error) { controller.error(new Error("Export failed")); return; }
-      controller.enqueue(encoder.encode(data.map((row) => {
-        const team = Array.isArray(row.teams) ? row.teams[0] : row.teams;
-        const attendance = Array.isArray(row.attendance) ? row.attendance[0] : row.attendance;
-        return csvRow([team?.reference_id, team?.name, team?.track, team?.payment_status, row.name,
-          row.email, row.phone, row.college, row.department, row.academic_year, row.roll_number, attendance?.checked_in_at]);
-      }).join("")));
-      offset += data.length;
-      if (data.length < 250) controller.close();
+      try {
+        const rows = await loadPage(offset, pageSize);
+        if (rows.length) controller.enqueue(encoder.encode(rows.map(csvRow).join("")));
+        offset += rows.length;
+        if (rows.length < pageSize) controller.close();
+      } catch {
+        controller.error(new Error("Export failed"));
+      }
     },
   });
   return new Response(body, { headers: {
     "Content-Type": "text/csv; charset=utf-8",
-    "Content-Disposition": 'attachment; filename="andropedia-participants.csv"',
+    "Content-Disposition": `attachment; filename="${filename}"`,
   } });
+}
+
+function exportParticipants(db: Database) {
+  return streamCsv("andropedia-participants.csv", [
+    "Team reference", "Team", "Track", "Payment", "Member", "Email", "Phone",
+    "College", "Department", "Year", "Roll number", "Checked in at (UTC)",
+  ], async (offset, size) => {
+    const { data, error } = await db.from("participants").select(
+      "name,email,phone,college,department,academic_year,roll_number,teams!inner(reference_id,name,track,payment_status),attendance(checked_in_at)",
+    ).order("team_id").order("position").range(offset, offset + size - 1);
+    if (error) throw error;
+    return data.map((row) => {
+      const team = Array.isArray(row.teams) ? row.teams[0] : row.teams;
+      const attendance = Array.isArray(row.attendance) ? row.attendance[0] : row.attendance;
+      return [team?.reference_id, team?.name, team?.track, team?.payment_status, row.name,
+        row.email, row.phone, row.college, row.department, row.academic_year, row.roll_number, attendance?.checked_in_at];
+    });
+  });
+}
+
+function exportRegistrations(db: Database) {
+  return streamCsv("androforge-registrations.csv", [
+    "Team reference", "Team name", "Team leader", "College", "Leader email", "Leader phone", "Track", "Round 1 Google Drive link",
+  ], async (offset, size) => {
+    const { data, error } = await db.from("teams")
+      .select("reference_id,name,college,captain_email,track,participants(name,email,phone),project_submissions(demo_url,drive_url)")
+      .eq("participants.position", 1)
+      .eq("project_submissions.stage", "round_one")
+      .order("version", { referencedTable: "project_submissions", ascending: false })
+      .limit(1, { referencedTable: "project_submissions" })
+      .order("created_at").order("id").range(offset, offset + size - 1);
+    if (error) throw error;
+    return data.map((team) => {
+      const leader = team.participants[0];
+      const project = team.project_submissions[0];
+      // Round 1 stores its Drive link in demo_url for existing submissions.
+      const driveLink = drivePresentationUrl.safeParse(project?.drive_url ?? project?.demo_url);
+      return [team.reference_id, team.name, leader?.name, team.college, leader?.email ?? team.captain_email,
+        leader?.phone, team.track ? currentTrackName(team.track) : "", driveLink.data];
+    });
+  });
 }
 
 async function dispatch(request: Request, context: Context) {

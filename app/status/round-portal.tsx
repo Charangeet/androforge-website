@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useState, type FormEvent } from "react";
 import { api, attendanceTime, errorMessage, istDate, json, paymentDetails, paymentLabels, rupees, type RosterMember } from "@/lib/frontend";
 import { browserSupabase } from "@/lib/browser-supabase";
-import { textField, uploadPresentation } from "@/lib/round-frontend";
+import { textField } from "@/lib/round-frontend";
 import type { ProjectReceipt } from "@/lib/round-workflow";
 import { maxProofBytes, proofBucket, proofTypes, resetUploadChallenge } from "@/lib/workflow";
 import { EventNav } from "../event";
@@ -38,6 +38,40 @@ type RoundStatus = {
   upiUri:string|null;upiQr:string|null;passQr:string|null;projects:ProjectReceipt[];participants:TeamMember[];
   roundOneOpen:boolean;finalOpen:boolean;maxPresentationBytes:number;
 };
+
+function RevisionHistory({ latest }: { latest: ProjectReceipt }) {
+  const [items, setItems] = useState<ProjectReceipt[]>([]);
+  const [next, setNext] = useState<number | null>(latest.version);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  async function load() {
+    setBusy(true);
+    setError("");
+    try {
+      const page = await api<{ items: ProjectReceipt[]; next: number | null }>(
+        `round/project-history?stage=${latest.stage}&before=${next}`);
+      setItems(current => [...current, ...page.items]);
+      setNext(page.next);
+    } catch (failure) {
+      setError(errorMessage(failure));
+    } finally {
+      setBusy(false);
+    }
+  }
+  return <details>
+    <summary>Previous revisions</summary>
+    <ul>{items.map(item => {
+      const presentation = item.stage === "round_one" ? item.demo_url : item.drive_url;
+      return <li key={item.id}>{item.title} · Revision {item.version}
+        {presentation && <> · <a href={presentation} target="_blank" rel="noreferrer">Google Drive</a></>}
+      </li>;
+    })}</ul>
+    {error && <p role="alert">{error}</p>}
+    {next !== null && <button type="button" className="button secondary compact" disabled={busy} onClick={() => void load()}>
+      {busy ? "Loading…" : "Load older revisions"}
+    </button>}
+  </details>;
+}
 
 export default function RoundPortal({ attendance = false, allowLegacy = false, view = "dashboard", showResultsAfterLogin = false }: {
   attendance?: boolean; allowLegacy?: boolean; view?: TeamView; showResultsAfterLogin?: boolean;
@@ -95,8 +129,9 @@ export default function RoundPortal({ attendance = false, allowLegacy = false, v
     const form=new FormData(element);
     setBusy(true);setError("");setNotice("");
     try {
-      const project={title:textField(form,"title"),repoUrl:textField(form,"repo")||undefined,demoUrl:textField(form,"demo")||undefined,
-        uploadId:await uploadPresentation(form,stage,team.maxPresentationBytes)};
+      const title=textField(form,"title"), repoUrl=textField(form,"repo")||undefined;
+      const project={title,repoUrl,driveUrl:textField(form,"drive"),
+        demoUrl:stage==="final" ? textField(form,"demo")||undefined : undefined};
       const result=await api<{submission:ProjectReceipt}>("round/project",json({stage,project,requestId:crypto.randomUUID()}));
       setNotice("Submission saved · revision " + result.submission.version + ".");
       await load();
@@ -247,8 +282,10 @@ export default function RoundPortal({ attendance = false, allowLegacy = false, v
           <h2>{stage==="round_one"?"Round 1 submission":"Event project submission"}</h2>
           {previous&&<p className="notice success">{previous.title} · revision {previous.version} · {istDate(previous.created_at)} IST
             <br/><small className="break-text">Submission {previous.id}</small></p>}
+          {(stage==="round_one" ? previous?.demo_url : previous?.drive_url) && <a href={stage==="round_one" ? previous?.demo_url ?? undefined : previous?.drive_url ?? undefined} target="_blank" rel="noreferrer">Open submitted Google Drive file</a>}
+          {previous && previous.version > 1 && <RevisionHistory key={previous.id} latest={previous} />}
           {open?<form className="stack" key={previous?.id??stage} onSubmit={event=>void saveProject(event,stage)}>
-            <ProjectFields maxBytes={team.maxPresentationBytes} previous={previous} stage={stage}/>
+            <ProjectFields previous={previous} stage={stage}/>
             <button className="button green" disabled={busy}>{busy?"Saving…":"Save submission"}</button>
           </form>:<p>{previous?"The submission window is closed.":"Submissions are not open."}</p>}
         </section>;

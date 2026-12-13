@@ -30,7 +30,7 @@ export async function handleJudgingRequest(db: Database, request: Request, actio
     if (input.stage==="final" && team.payment_status!=="approved") throw new HttpError(403,"Team payment is unverified");
     const [round, project, evaluation] = await Promise.all([
       db.from("judging_rounds").select("rubric,opens_at,closes_at").eq("stage",input.stage).single(),
-      db.from("project_submissions").select("id,title,repo_url,demo_url,file_name,created_at").eq("team_id",team.id)
+      db.from("project_submissions").select("id,title,repo_url,demo_url,drive_url,file_name,created_at").eq("team_id",team.id)
         .eq("stage",input.stage).order("version",{ascending:false}).limit(1).maybeSingle(),
       db.from("judge_evaluations").select("submission_id,scores,remarks,finalized_at,weighted_score")
         .eq("judge_id",id).eq("team_id",team.id).eq("stage",input.stage).maybeSingle(),

@@ -72,7 +72,7 @@ export default function Confirmation({ artwork }: { artwork: { landscape?: strin
       setRestored(receipt?.teamReference === team.id ? { ...receipt, teamReference: team.reference } : {
         teamReference: team.reference, name: team.name, track: team.track,
         memberNames: [...team.participants].sort((a, b) => a.position - b.position).map(member => member.name),
-        submission: project?.file_name ? "presentation" : project?.repo_url ? "repository" : "pending",
+        submission: project?.demo_url || project?.file_name ? "presentation" : project?.repo_url ? "repository" : "pending",
       });
     }).catch(() => { /* Signed-out visitors can sign in through the quest log. */ });
     return () => controller.abort();
