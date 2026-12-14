@@ -14,7 +14,7 @@ export const chapters = [
     subtitle: "Submission at a glance",
     rules: [
       "PDF (preferred) or PPTX, up to eight slides including the cover.",
-      "Submit a Google Drive link to the file.",
+      "Submit a Google Drive or Google Slides link to the file.",
       "Include your team name, Team Reference ID and all four member names.",
       "Credit external sources. A working prototype is optional.",
     ],
@@ -33,7 +33,7 @@ export const chapters = [
   {
     title: "Submission guidelines",
     icon: "▤",
-    introduction: "Paste your Google Drive file link in Round 1 in the team dashboard.",
+    introduction: "Paste your Google Drive or Google Slides link in Round 1 in the team dashboard.",
     rules: [
       "Submit a PDF (preferred) or PPTX with up to eight slides including the cover.",
       "Share the file with andropedia.rmp@gmail.com as a Viewer and keep it accessible through evaluation.",

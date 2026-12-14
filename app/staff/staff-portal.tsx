@@ -1,6 +1,7 @@
 "use client";
 
-import type { Session, SupabaseClient } from "@supabase/supabase-js";
+import { isAuthApiError, isAuthRetryableFetchError, type Session, type SupabaseClient } from "@supabase/supabase-js";
+import Link from "next/link";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { browserSupabase } from "@/lib/browser-supabase";
 import { api, errorMessage } from "@/lib/frontend";
@@ -28,12 +29,15 @@ const staffNavigation = [
   ["/staff/results", "Judging scoreboard"],
 ] as const;
 const judgeNavigation = [["/judge", "Judge workspace"], ["/judge/evaluation", "Team evaluation"]] as const;
+const authUnavailable = "Staff sign-in cannot reach Supabase right now. Try again when the project is online.";
+const staffRequestTimeout = 8000;
 
 export default function StaffPortal({ entry = false, view = "dashboard" }: { entry?: boolean; view?: StaffView }) {
   const [client, setClient] = useState<SupabaseClient>();
   const [session, setSession] = useState<Session | null>();
   const [role, setRole] = useState<Role>();
   const [reviewRevision, setReviewRevision] = useState(0);
+  const [accessCheck, setAccessCheck] = useState(0);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 
@@ -41,8 +45,18 @@ export default function StaffPortal({ entry = false, view = "dashboard" }: { ent
     try {
       const browser = browserSupabase();
       setClient(browser);
-      const { data } = browser.auth.onAuthStateChange((_event, next) => setSession(next));
-      return () => data.subscription.unsubscribe();
+      const timer = window.setTimeout(() => {
+        setSession(null);
+        setError(authUnavailable);
+      }, staffRequestTimeout);
+      const { data } = browser.auth.onAuthStateChange((_event, next) => {
+        window.clearTimeout(timer);
+        setSession(next);
+      });
+      return () => {
+        window.clearTimeout(timer);
+        data.subscription.unsubscribe();
+      };
     } catch (failure) {
       setError(errorMessage(failure));
     }
@@ -57,12 +71,19 @@ export default function StaffPortal({ entry = false, view = "dashboard" }: { ent
 
   useEffect(() => {
     if (!token) { setRole(undefined); return; }
-    let active = true;
+    const controller = new AbortController();
+    const timeout = AbortSignal.timeout(staffRequestTimeout);
+    setRole(undefined);
     setError("");
-    void request<{ role: Role }>("session").then(({ role }) => { if (active) setRole(role); })
-      .catch((failure) => { if (active) { setRole(undefined); setError(errorMessage(failure)); } });
-    return () => { active = false; };
-  }, [request, token]);
+    void request<{ role: Role }>("session", { signal: AbortSignal.any([controller.signal, timeout]) })
+      .then(({ role }) => { if (!controller.signal.aborted) setRole(role); })
+      .catch((failure) => {
+        if (controller.signal.aborted) return;
+        setRole(undefined);
+        setError(timeout.aborted ? authUnavailable : errorMessage(failure));
+      });
+    return () => controller.abort();
+  }, [request, token, accessCheck]);
 
   async function signIn(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -76,7 +97,10 @@ export default function StaffPortal({ entry = false, view = "dashboard" }: { ent
       });
       if (error) throw error;
     } catch (failure) {
-      setError(errorMessage(failure));
+      if (isAuthRetryableFetchError(failure)) setError(authUnavailable);
+      else if (isAuthApiError(failure) && failure.code === "invalid_credentials") {
+        setError("Check the email and password for your AndroForge staff account.");
+      } else setError(errorMessage(failure));
     } finally {
       setBusy(false);
     }
@@ -106,21 +130,27 @@ export default function StaffPortal({ entry = false, view = "dashboard" }: { ent
     <main className="subpage staff-live stack">
       <header className="page-heading"><h1 className="stone-title">{entry ? "Hackathon check-in" : pageTitles[view]}</h1></header>
       {error && <p className="notice error" role="alert">{error}</p>}
-      {session === undefined && !error && <p className="notice" role="status">Loading staff sign-in…</p>}
+      {session === undefined && !error && <p className="notice" role="status">Loading {isJudgePage ? "judge" : "staff"} sign-in…</p>}
       {session === null && <form className="panel stack staff-login" onSubmit={signIn}>
         <h2>{isJudgePage ? "Judge sign-in" : "Staff sign-in"}</h2>
         <label className="field">Email<input name="email" type="email" autoComplete="username" required /></label>
         <label className="field">Password<input name="password" type="password" autoComplete="current-password" required /></label>
         <button className="button" disabled={busy}>{busy ? "Signing in…" : "Sign in"}</button>
       </form>}
-      {session && !role && !error && <p className="notice" role="status">Checking staff access?</p>}
+      {session && !role && !error && <p className="notice" role="status">Checking staff access…</p>}
+      {session && !role && error && <div className="actions">
+        <button className="button secondary compact" type="button" onClick={() => setAccessCheck(current => current + 1)}>Retry access check</button>
+      </div>}
       {session && <div className="portal-layout">
         <PortalNavigation items={role ? items : []} current={current} label="Staff tools">
           <button className="button secondary compact" type="button" onClick={() => void signOut()}>Sign out</button>
         </PortalNavigation>
         <div className="stack">
           {role && <p className="notice">Signed in as {role}</p>}
-          {role && !allowed && <p className="notice error">Your role does not have access to this page.</p>}
+          {role && !allowed && <div className="notice">
+            <p>{isJudgePage ? "This page requires an account assigned the judge role." : "Your account does not have access to this staff page."}</p>
+            <Link href={role === "judge" ? "/judge" : "/staff"}>Open your {role === "judge" ? "judge workspace" : "staff dashboard"}</Link>
+          </div>}
           {allowed && (entry || (isDashboard && role === "entry")) && <EntryDesk request={request} />}
           {allowed && role === "admin" && (isDashboard || view === "registrations") &&
             <Organizer request={request} token={token ?? ""} reviewRevision={reviewRevision} recordsOnly={view === "registrations"} />}

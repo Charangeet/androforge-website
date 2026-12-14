@@ -1,0 +1,48 @@
+import { andropediaSupportEmail } from "@/lib/round-workflow";
+import type { EventContent } from "@/lib/workflow";
+
+export type FaqEntry = {
+  id: string;
+  question: string;
+  answer: string[];
+  email?: string;
+};
+
+export const guideGreeting = "Greetings, adventurer! Preparing for your quest? Ask me anything about ANDROFORGE.";
+
+export function registrationFaq({ logistics, contact }: Pick<EventContent, "logistics" | "contact">): FaqEntry[] {
+  return [
+    {
+      id: "eligibility",
+      question: "Who can register?",
+      answer: ["Four students from the same university can register together for free."],
+    },
+    {
+      id: "submission",
+      question: "How do we submit our idea?",
+      answer: [`Share your presentation or PDF with ${andropediaSupportEmail} as a Viewer, then paste the Google Drive or Google Slides link in your team dashboard by 9 January 2027 at 11:59 PM IST.`],
+    },
+    {
+      id: "venue",
+      question: "Where does the final take place?",
+      answer: ["Shortlisted, payment-confirmed teams participate in person at SRM Ramapuram."],
+    },
+    {
+      id: "payment",
+      question: "When do teams pay?",
+      answer: ["Selected teams receive a payment invitation after Round 1 results. Sign in with your team name and private code to see your result and any payment offer."],
+    },
+    {
+      id: "entry-pass",
+      question: "When can I use my team QR pass?",
+      answer: ["The team leader receives the active entry QR after finance verifies payment."],
+    },
+    ...(logistics ? [{ id: "logistics", question: "Food and accommodation", answer: [logistics] }] : []),
+    {
+      id: "support",
+      question: "Who can I contact for help?",
+      answer: [`Email Andropedia at ${andropediaSupportEmail}.`, ...(contact ? [contact] : [])],
+      email: andropediaSupportEmail,
+    },
+  ];
+}

@@ -5,10 +5,8 @@ import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { api, errorMessage, istDate, json } from "@/lib/frontend";
 import { textField } from "@/lib/round-frontend";
-import { normalizeUniversity, roundMemberInput, roundTeamInput, type RegistrationResult, type RoundPublic } from "@/lib/round-workflow";
-import { currentTrackName, resetUploadChallenge, tracks } from "@/lib/workflow";
-
-import { ProjectFields } from "../project-fields";
+import { andropediaSupportEmail, newTeamNameInput, normalizeUniversity, roundMemberInput, roundTeamInput, teamNameRule, type RegistrationResult, type RoundPublic } from "@/lib/round-workflow";
+import { currentTrackName, registrationTurnstileAction, resetUploadChallenge, tracks } from "@/lib/workflow";
 
 import { UploadChallenge } from "../upload-challenge";
 import { useRegistrationReceipt } from "./receipt";
@@ -18,7 +16,7 @@ const fields = [
   ["academicYear","Year of study","text"],["college","University","text"],
 ] as const;
 const quests = ["Team leader", "Team members", "Track and registration"] as const;
-const years = ["1st year", "2nd year", "3rd year", "4th year", "5th year", "6th year or above"];
+const years = ["1st year", "2nd year", "3rd year", "4th year"];
 const draftKey = "andropedia.round-one.draft.v1";
 const requestKey = "andropedia.round-one.request.v1";
 
@@ -26,16 +24,18 @@ export default function RegistrationForm() {
   const [step, setStep] = useState(0);
   const heading = useRef<HTMLHeadingElement>(null);
   const [teamName, setTeamName] = useState("");
+  const validTeamName = newTeamNameInput.safeParse(teamName).success;
+  const invalidTeamName = teamName.length > 0 && !validTeamName;
   const [nameStatus, setNameStatus] = useState<"checking" | "available" | "taken" | "error">("checking");
   const [selectedTrack,setSelectedTrack] = useState("");
   const [config,setConfig] = useState<RoundPublic>();
-  const [project,setProject] = useState(false);
   const { setReceipt } = useRegistrationReceipt();
   const router = useRouter();
   const [busy,setBusy] = useState(false);
   const [message,setMessage] = useState("");
   const [error,setError] = useState("");
   const [draft,setDraft] = useState<Record<string,string>>({});
+  const [reviewMembers, setReviewMembers] = useState<Record<string, string>[]>([]);
   const identity = useRef<{submissionId:string;submissionKey:string}>(null);
 
   useEffect(() => {
@@ -45,6 +45,7 @@ export default function RegistrationForm() {
         const parsed = JSON.parse(saved) as Record<string,string>;
         setDraft(parsed);
         setTeamName(parsed.team ?? "");
+        setMessage("Draft restored from this browser tab. Submit the form to register your team.");
         const savedTrack = currentTrackName(parsed.track ?? "");
         if (tracks.some(track=>track===savedTrack)) setSelectedTrack(savedTrack);
       }
@@ -60,7 +61,7 @@ export default function RegistrationForm() {
   },[setSelectedTrack]);
 
   useEffect(() => {
-    if (step !== 2 || !teamName.trim()) return;
+    if (step !== 2 || !validTeamName) return;
     const controller = new AbortController();
     const timer = window.setTimeout(async () => {
       try {
@@ -73,7 +74,7 @@ export default function RegistrationForm() {
       }
     }, 350);
     return () => { clearTimeout(timer); controller.abort(); };
-  }, [step, teamName]);
+  }, [step, teamName, validTeamName]);
 
   function goTo(next: number) {
     setStep(next);
@@ -122,12 +123,13 @@ export default function RegistrationForm() {
         setError("Use a different email address for each participant.");
         return;
       }
+      if (step === 1) setReviewMembers(members);
       goTo(step + 1);
       return;
     }
     if (!config?.registrationOpen || nameStatus === "taken") return;
     const input=roundTeamInput.safeParse({
-      name:textField(form,"team"),track:selectedTrack,consent:form.has("consent"),
+      name:teamName,track:selectedTrack,consent:form.has("consent"),
       members,
     });
     if (!input.success) { setError(input.error.issues[0].message); return; }
@@ -136,13 +138,8 @@ export default function RegistrationForm() {
       const submission=identity.current ?? {submissionId:crypto.randomUUID(),submissionKey:crypto.randomUUID()};
       identity.current=submission;
       try { sessionStorage.setItem(requestKey,JSON.stringify(submission)); } catch { /* Storage is optional. */ }
-      let work;
-      if (project && config.submissionsOpen) {
-        const repoUrl=textField(form,"repo") || undefined;
-        work={title:textField(form,"title"),repoUrl,driveUrl:textField(form,"drive")};
-      }
       const result=await api<RegistrationResult>("round/register",json({
-        ...submission,team:input.data,project:work,captcha:form.get("cf-turnstile-response")||undefined,
+        ...submission,team:input.data,captcha:form.get("cf-turnstile-response")||undefined,
       }));
       try { sessionStorage.removeItem(draftKey); sessionStorage.removeItem(requestKey); } catch { /* Storage is optional. */ }
       setMessage("");
@@ -169,21 +166,42 @@ export default function RegistrationForm() {
       </ol>
       <form className="panel stack enrollment-form" onSubmit={register} noValidate>
       <h2 tabIndex={-1} ref={heading}>Quest {step + 1} of 3 &middot; {quests[step]}</h2>
+      {step === 0 && <p>Andropedia uses your team’s details to run the hackathon and contact your team leader.
+        Read the <Link href="/privacy" target="_blank" rel="noopener">privacy notice (opens in a new tab)</Link>
+        {" "}and share it with your teammates before entering their details.</p>}
+      {step === 0 && <p>Have each member’s name, email, phone number, university, and year of study ready. All four must attend the same university.</p>}
       {Array.from({length:4},(_,index)=><fieldset className="participant-fields stack" key={index} hidden={step !== (index === 0 ? 0 : 1)} disabled={busy}>
         <legend>{index===0?"Team leader":"Team member " + (index+1)}</legend>
         <div className="field-grid">{fields.map(([key,label,type])=><label className="field" key={key}>{label}
-          {key === "academicYear" ? <select name={key+index} defaultValue={draft[key+index] ?? ""} required>
+          {key === "academicYear" ? <select name={key+index} defaultValue={years.find(year => year === draft[key+index]) ?? ""} required>
             <option value="">Select year of study</option>
-            {draft[key+index] && !years.includes(draft[key+index]) && <option>{draft[key+index]}</option>}
             {years.map(year => <option key={year}>{year}</option>)}
           </select> : <input name={key+index} defaultValue={draft[key+index]} required type={type} maxLength={key==="email"?254:key==="phone"?22:120} />}
         </label>)}</div>
       </fieldset>)}
       <div className="stack" hidden={step !== 2}>
+      <section className="stack" aria-labelledby="registration-roster-review">
+        <h3 id="registration-roster-review">Review your team</h3>
+        <div className="roster-cards">
+          {reviewMembers.map((member, index) => <article className="notice stack" key={index}>
+            <h4 className="break-text">{member.name}</h4>
+            <p>{index === 0 ? "Team leader" : "Team member " + (index + 1)}</p>
+            <dl className="team-details">
+              {fields.filter(([key]) => key !== "name").map(([key, label]) =>
+                <div key={key}><dt>{label}</dt><dd>{member[key]}</dd></div>)}
+            </dl>
+          </article>)}
+        </div>
+        <div className="actions">
+          <button className="button secondary compact" type="button" disabled={busy} onClick={() => goTo(0)}>Edit team leader</button>
+          <button className="button secondary compact" type="button" disabled={busy} onClick={() => goTo(1)}>Edit team members</button>
+        </div>
+      </section>
       <label className="field">Team name<input name="team" maxLength={120} value={teamName} onChange={event => {
         setNameStatus("checking"); setTeamName(event.target.value);
-      }} aria-describedby="team-name-feedback" aria-invalid={nameStatus === "taken"} required /></label>
-      <p id="team-name-feedback" role="status">{teamName.trim() && ({
+      }} aria-describedby="team-name-rule team-name-feedback" aria-invalid={invalidTeamName || nameStatus === "taken"} required /></label>
+      <p id="team-name-rule">{teamNameRule}</p>
+      <p id="team-name-feedback" role="status">{validTeamName && ({
         checking: "Checking team name...", available: "Team name is available.",
         taken: "That team name is already taken. Choose another.",
         error: "Availability check unavailable. Your name will be checked on registration.",
@@ -194,22 +212,18 @@ export default function RegistrationForm() {
       {selectedTrack && config.problems[selectedTrack as keyof RoundPublic["problems"]] && <details>
         <summary>{selectedTrack} problem statement</summary><p className="policy-text">{config.problems[selectedTrack as keyof RoundPublic["problems"]]}</p>
       </details>}
-      {config.submissionsOpen ? <>
-        <label className="check-field"><input type="checkbox" checked={project} onChange={event=>setProject(event.target.checked)} /> Submit Round 1 work now</label>
-        {project && <fieldset className="stack" disabled={busy}><legend>Round 1 submission</legend>
-          <p>Submit a Google Drive file link. You can also include a GitHub repository and revise your submission until 9 January at 11:59 PM IST.</p>
-          <ProjectFields stage="round_one" />
-        </fieldset>}
-      </> : null}
+      <p>After registering, sign in with your team name and private code to submit your Round 1 Google Drive link.</p>
       <h2 className="jump-target" id="registration-consent">Consent and submit</h2>
-      {config.registrationOpen && <UploadChallenge />}
-      <label className="check-field"><input type="checkbox" name="consent" required /> I have permission from all four teammates to submit their details for the hackathon.</label>
+      {config.registrationOpen && step === 2 && <UploadChallenge action={registrationTurnstileAction} />}
+      <p>Read the <Link href="/privacy" target="_blank" rel="noopener">privacy notice (opens in a new tab)</Link>.
+        For registration or privacy questions, email <a href={`mailto:${andropediaSupportEmail}`}>{andropediaSupportEmail}</a>.</p>
+      <label className="check-field"><input type="checkbox" name="consent" required /> I agree to the use of my details for the purposes in the privacy notice. I’ve shared the notice with my teammates and have their permission to submit their details.</label>
       </div>
       {message&&<p role="status">{message}</p>}
       <div className="actions">
         {step > 0 && <button className="button secondary" type="button" disabled={busy} onClick={() => goTo(step - 1)}>Back</button>}
         <button className="button secondary" type="button" disabled={busy} onClick={event=>saveDraft(event.currentTarget.form)}>Save draft</button>
-        <button className="button green" disabled={busy || (step === 2 && (!config.registrationOpen || nameStatus === "taken"))}>
+        <button className="button green" disabled={busy || (step === 2 && (!config.registrationOpen || !validTeamName || nameStatus === "taken"))}>
           {step === 0 ? "Next: team members" : step === 1 ? "Next: track and registration" : busy?"Registering…":config.registrationOpen?"Register team for free":"Registration opens soon"}
         </button>
       </div>

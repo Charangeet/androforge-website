@@ -28,6 +28,7 @@ export const maxProofBytes = 5_000_000;
 export const proofTypes = ["image/png", "image/jpeg", "image/webp"] as const;
 export const proofBucket = "payment-proofs";
 export const turnstileAction = "receipt_upload";
+export const registrationTurnstileAction = "team_registration";
 export const resetUploadChallenge = "andropedia:reset-upload-challenge";
 
 const shortText = z.string().trim().min(1).max(120);

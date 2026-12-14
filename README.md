@@ -82,4 +82,12 @@ Team sign-in uses the team name and private code to establish a server-validated
 4. Before deploying, configure a verified Brevo sender and a scheduler that calls `POST /api/jobs/email` with a bearer token matching `EMAIL_JOB_SECRET`. Registration attempts confirmation delivery automatically. The scheduled worker handles queued retries and date-triggered jobs.
 5. Schedule `POST /api/jobs/announcements` with the same bearer token once a minute. This publishes due staff announcements to the team dashboard and processes their email queue. Teams share read status across their signed-in devices.
 
+On a scheduler that can run Node.js, run `node scripts/run-scheduled-workers.mjs` once a minute with `APP_URL` and `EMAIL_JOB_SECRET` in the scheduler environment. The script calls both endpoints and reports a failed invocation with a nonzero exit code. Keep `STAGING_DISABLE_EMAIL=true` until sending is authorized for that environment.
+
+### Public registration protection
+
+Add the deployed hostname to the Cloudflare Turnstile widget. Set its site key and secret using the environment variables above, and set `APP_URL` to the matching public origin. The registration widget uses the `team_registration` action, which the server checks along with the hostname. Keep test credentials in local or isolated test environments.
+
+Set shared per-client limits at the hosting ingress for `POST /api/round/register`, `POST /api/round/team-name`, and `POST /api/round/login`. The app's in-memory limits are 30, 90, and 120 requests per minute respectively, per running instance. Set `TRUSTED_CLIENT_IP_HEADER` only if the ingress overwrites that header with a single client IP and prevents direct requests to the origin. Without an authenticated client IP from that ingress, requests share an endpoint-wide limit per instance.
+
 Run the SQL scripts in `supabase/tests/` after migrations on a disposable test database with the required Supabase schemas. For browser testing, use test teams and a development inbox.

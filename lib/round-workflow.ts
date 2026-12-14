@@ -46,7 +46,14 @@ export function registrationProblemRelease(schedule: RegistrationSchedule, regis
 }
 
 export const normalizeUniversity = (value: string) => value.trim().replace(/\s+/g, " ").toLowerCase();
+export const registrationConsentVersion = "androforge-round-one-2027-privacy-v1";
+export const andropediaSupportEmail = "andropedia.rmp@gmail.com";
 const label = z.string().trim().min(1).max(120);
+export const teamNameRule = "Use letters, numbers, and spaces only.";
+export const newTeamNameInput = z.string().max(120).refine(
+  value => !/[^ \p{L}\p{M}\p{Nd}]/u.test(value) && /[\p{L}\p{Nd}]/u.test(value),
+  teamNameRule,
+).transform(value => value.trim());
 const code = z.string().trim().regex(/^(?:[A-Za-z]{3}[0-9]{3}|[A-Za-z0-9_-]{28,48})$/, "Enter the private code from your registration email");
 export const teamCredentials = z.object({ name: label, code });
 
@@ -60,7 +67,7 @@ export const roundMemberInput = z.object({
 });
 
 export const roundTeamInput = z.object({
-  name: label,
+  name: newTeamNameInput,
   track: z.preprocess(value => typeof value === "string" ? currentTrackName(value) : value, z.enum(tracks)),
   members: z.tuple([roundMemberInput, roundMemberInput, roundMemberInput, roundMemberInput]),
   consent: z.literal(true),
@@ -80,12 +87,18 @@ const repoUrl = z.url({ protocol: /^https$/ }).max(500).refine((value) => {
 }, "Enter an HTTPS link to a GitHub repository");
 
 export const stageInput = z.enum(["round_one", "final"]);
-export const drivePresentationUrl = z.string().trim().max(1000).url({ protocol: /^https$/ }).refine(value => {
-  const url = new URL(value);
-  return url.hostname === "drive.google.com" && !url.username && !url.password && !url.port &&
+export const drivePresentationUrl = z.string().trim().max(1000).refine(value => {
+  let url: URL;
+  try { url = new URL(value); }
+  catch { return false; }
+  if (url.protocol !== "https:" || url.username || url.password || url.port) return false;
+  if (url.hostname === "docs.google.com") {
+    return /^\/presentation\/(?:u\/\d+\/)?d\/[\w-]+\/(?:edit|view|preview|present)\/?$/.test(url.pathname);
+  }
+  return url.hostname === "drive.google.com" &&
     (/^\/file\/d\/[\w-]+\/(?:view|preview|edit)\/?$/.test(url.pathname) ||
       (url.pathname === "/open" && /^[\w-]+$/.test(url.searchParams.get("id") ?? "")));
-}, "Paste a Google Drive file link for your PPTX or PDF");
+}, "Open your presentation or PDF, choose Share → Copy link, and paste the Google Drive or Google Slides link to the file.");
 
 export const roundOneProjectInput = z.strictObject({
   title: label,

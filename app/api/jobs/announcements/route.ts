@@ -28,7 +28,7 @@ async function deliver(message: Delivery, settings: { key: string; sender: { ema
       return { state: "accepted", problem: null };
     }
     problem = "Email provider returned HTTP " + response.status;
-    if (response.status >= 400 && response.status < 500 && ![408, 429].includes(response.status)) {
+    if (response.status >= 400 && response.status < 500 && ![401, 403, 408, 429].includes(response.status)) {
       return { state: "failed", problem };
     }
   } catch {

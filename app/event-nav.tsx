@@ -30,22 +30,15 @@ export function EventNav({ landing = false }: { landing?: boolean }) {
   useEffect(() => {
     if (!landing) return;
     let frame = 0;
-    let previousY = window.scrollY;
-    let movingUp = false;
-    let anchorGap = 0;
     const sections = inventory.slice(0, 5).map(({ id }) => document.getElementById(id));
 
     function update() {
       frame = 0;
       const scrollY = window.scrollY;
-      if (scrollY !== previousY) movingUp = scrollY < previousY;
-      previousY = scrollY;
       const range = document.documentElement.scrollHeight - window.innerHeight;
-      const progress = range > 0 ? Math.min(1, Math.max(0, scrollY / range)) : 0;
-      xp.current?.style.setProperty("--xp-progress", String(progress));
-      // Change slots at the same line where in-page links land. A small buffer
-      // accounts for fractional scroll offsets and movement at the boundary.
-      const threshold = (header.current?.getBoundingClientRect().bottom ?? 0) + anchorGap + (movingUp ? 6 : 2);
+      const headerBottom = header.current?.getBoundingClientRect().bottom ?? 0;
+      // Activate a section once it reaches the upper quarter of the visible content.
+      const threshold = headerBottom + (window.innerHeight - headerBottom) / 4;
       let visible = "";
       for (const section of sections) {
         if (section && section.getBoundingClientRect().top <= threshold) visible = section.id;
@@ -62,22 +55,17 @@ export function EventNav({ landing = false }: { landing?: boolean }) {
       if (!frame) frame = requestAnimationFrame(update);
     }
 
-    function measure() {
-      anchorGap = parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--landing-anchor-gap")) || 0;
-      schedule();
-    }
-
-    measure();
+    schedule();
     const layout = new ResizeObserver(schedule);
     layout.observe(document.body);
     if (header.current) layout.observe(header.current);
     window.addEventListener("scroll", schedule, { passive: true });
-    window.addEventListener("resize", measure, { passive: true });
+    window.addEventListener("resize", schedule, { passive: true });
     return () => {
       layout.disconnect();
       cancelAnimationFrame(frame);
       window.removeEventListener("scroll", schedule);
-      window.removeEventListener("resize", measure);
+      window.removeEventListener("resize", schedule);
     };
   }, [landing]);
 
@@ -91,6 +79,29 @@ export function EventNav({ landing = false }: { landing?: boolean }) {
       : item.right > bounds.right ? item.right - bounds.right + 6 : 0;
     if (delta) scroller.scrollBy({ left: delta, behavior: "instant" });
   }, [current]);
+
+  useEffect(() => {
+    const scroller = tray.current;
+    const fill = xp.current;
+    if (!scroller || !fill) return;
+    const slot = scroller.querySelector<HTMLElement>('[aria-current="location"]');
+
+    const updateFill = () => {
+      const bounds = fill.getBoundingClientRect();
+      const right = slot?.getBoundingClientRect().right ?? bounds.left;
+      const progress = bounds.width ? (right - bounds.left) / bounds.width : 0;
+      fill.style.setProperty("--xp-progress", String(Math.max(0, Math.min(1, progress))));
+    };
+
+    updateFill();
+    const layout = new ResizeObserver(updateFill);
+    layout.observe(scroller);
+    scroller.addEventListener("scroll", updateFill, { passive: true });
+    return () => {
+      layout.disconnect();
+      scroller.removeEventListener("scroll", updateFill);
+    };
+  }, [current, landing]);
 
   useEffect(() => {
     if (!landing) return;

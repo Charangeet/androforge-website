@@ -6,8 +6,8 @@ import {
   database, deliverEmailJobs, entryPass, entryPassSecret, hashPass, HttpError, readJson, registrationStatusToken,
   paymentUploadKey, removeUnlinkedProof, resolveTeamId, saveProof, staff, storedTeamAccessCode, teamAccessCode, teamAccessHash, teamPass, teamReferenceInput, uuid, verifyUploadChallenge, type Database,
 } from "./backend";
-import { normalizeUniversity, paymentTermsInput, problemsInput, finalProjectInput, registrationProblemRelease, roundOneProjectInput, roundTeamInput, stageInput, teamCredentials, type RegistrationResult } from "./round-workflow";
-import { currentTrackName, paymentInput, proofBucket } from "./workflow";
+import { newTeamNameInput, normalizeUniversity, paymentTermsInput, problemsInput, finalProjectInput, registrationConsentVersion, registrationProblemRelease, roundOneProjectInput, roundTeamInput, stageInput, teamCredentials, type RegistrationResult } from "./round-workflow";
+import { currentTrackName, paymentInput, proofBucket, registrationTurnstileAction } from "./workflow";
 import { publicSettingsCache } from "./public-settings-cache";
 
 const cookieName = "andropedia_team_session";
@@ -42,7 +42,7 @@ function isBetween(opens: string | null, closes: string | null) {
 export const publicRoundSettings = publicSettingsCache(async () => {
   const { data, error } = await database().from("round_settings")
     .select("registration_test_until,registration_opens_at,problems_open_at,round_one_closes_at,results_published_at,problems,max_presentation_bytes,organizer_rubric")
-    .eq("singleton", true).single();
+    .eq("singleton", true).retry(false).abortSignal(AbortSignal.timeout(1500)).single();
   if (error) throw error;
   return data;
 });
@@ -121,7 +121,9 @@ async function paymentAvailable(db: Database, team: RoundTeam) {
 export async function handleRoundRequest(db: Database, request: Request, action: string) {
   const method = request.method;
   if (action === "round/config" && method === "GET") {
-    const settings = await publicRoundSettings.read();
+    const settings = await publicRoundSettings.read().catch(() => {
+      throw new HttpError(503, "Registration settings are temporarily unavailable. Please try again shortly.");
+    });
     return Response.json({
       registrationOpen: registrationOpen(settings),
       registrationOpensAt: settings.registration_opens_at, roundOneClosesAt: settings.round_one_closes_at,
@@ -132,7 +134,7 @@ export async function handleRoundRequest(db: Database, request: Request, action:
   }
 
   if (action === "round/team-name" && method === "POST") {
-    const { name } = z.object({ name: z.string().trim().min(1).max(120) }).parse(await readJson(request));
+    const { name } = z.object({ name: newTeamNameInput }).parse(await readJson(request));
     const { data, error } = await db.from("teams").select("id").eq("name_key", normalizeUniversity(name)).maybeSingle();
     if (error) throw error;
     return Response.json({ available: !data }, { headers: { "Cache-Control": "no-store" } });
@@ -162,8 +164,8 @@ export async function handleRoundRequest(db: Database, request: Request, action:
 
   if (action === "round/register" && method === "POST") {
     const input = submissionInput.extend({
-      team: roundTeamInput, project: roundOneProjectInput.optional(), captcha: z.string().max(2048).optional(),
-    }).parse(await readJson(request));
+      team: roundTeamInput, captcha: z.string().max(2048).optional(),
+    }).strict().parse(await readJson(request));
     const { status, code, existing } = await previousRegistration(db, input);
     const settings = await roundSettings(db);
     const receipt = (team: NonNullable<typeof existing>): RegistrationResult => ({
@@ -179,19 +181,18 @@ export async function handleRoundRequest(db: Database, request: Request, action:
     });
     if (existing) {
       return Response.json(receipt(existing), {
-        headers: { "Set-Cookie": sessionCookie(request, existing.id,existing.access_version) },
+        headers: { "Set-Cookie": sessionCookie(request, null) },
       });
     }
     if (!registrationOpen(settings)) throw new HttpError(409, "Registration is closed");
-    if (input.project && !isBetween(settings.problems_open_at, settings.round_one_closes_at)) throw new HttpError(409, "Round 1 submissions are closed");
     const localHosts = ["localhost", "127.0.0.1", "[::1]"];
     const localRegistration = [request.url, process.env.APP_URL ?? request.url]
       .every(value => localHosts.includes(new URL(value).hostname));
-    await verifyUploadChallenge(input.captcha, process.env.NODE_ENV === "production" && !localRegistration);
+    await verifyUploadChallenge(input.captcha, process.env.NODE_ENV === "production" && !localRegistration, registrationTurnstileAction);
     const result = await db.rpc("register_round_one", {
       p_id: input.submissionId, p_status: status, p_access_hash: teamAccessHash(status, code),
-      p_team: { ...input.team, consentVersion: "androforge-round-one-2027" },
-      p_project: input.project ? { title: input.project.title, repoUrl: input.project.repoUrl, demoUrl: input.project.driveUrl } : null,
+      p_team: { ...input.team, consentVersion: registrationConsentVersion },
+      p_project: null,
     });
     if (result.error?.code === "23505" && result.error.message.includes("teams_name_key_unique")) {
       throw new HttpError(409, "That team name is already taken. Choose another.");
@@ -202,7 +203,7 @@ export async function handleRoundRequest(db: Database, request: Request, action:
     const registered = await registrationRecord(db, input.submissionId).single();
     if (registered.error) throw registered.error;
     return Response.json(receipt(registered.data), {
-      status: 201, headers: { "Set-Cookie": sessionCookie(request, input.submissionId) },
+      status: 201, headers: { "Set-Cookie": sessionCookie(request, null) },
     });
   }
 
@@ -284,6 +285,13 @@ export async function handleRoundRequest(db: Database, request: Request, action:
       projects, participants: roster.data,
       roundOneOpen: isBetween(settings.problems_open_at, settings.round_one_closes_at),
       finalOpen: approved && isBetween(settings.final_opens_at, settings.final_closes_at),
+      schedule: {
+        roundOneOpensAt: settings.problems_open_at,
+        roundOneClosesAt: settings.round_one_closes_at,
+        resultsOpenAt: settings.results_open_at,
+        finalOpensAt: settings.final_opens_at,
+        finalClosesAt: settings.final_closes_at,
+      },
       maxPresentationBytes: settings.max_presentation_bytes,
     });
   }

@@ -1,5 +1,5 @@
 import { createHash, createHmac, randomUUID, timingSafeEqual } from "node:crypto";
-import { createClient } from "@supabase/supabase-js";
+import { createClient, isAuthRetryableFetchError } from "@supabase/supabase-js";
 import QRCode from "qrcode";
 import sharp from "sharp";
 import { z } from "zod";
@@ -30,9 +30,11 @@ export async function staff(db: Database, request: Request, roles: string[]) {
   const token = request.headers.get("authorization")?.match(/^Bearer (\S+)$/i)?.[1];
   if (!token) throw new HttpError(401, "Staff sign-in required");
   const { data: { user }, error } = await db.auth.getUser(token);
+  if (isAuthRetryableFetchError(error)) throw new HttpError(503, "Staff authentication is temporarily unavailable. Try again shortly.");
   if (error || !user) throw new HttpError(401, "Invalid staff session");
-  const { data, error: lookupError } = await db.from("staff").select("role").eq("user_id", user.id).maybeSingle();
-  if (lookupError) throw lookupError;
+  const { data, error: lookupError } = await db.from("staff").select("role").eq("user_id", user.id)
+    .retry(false).abortSignal(AbortSignal.timeout(5000)).maybeSingle();
+  if (lookupError) throw new HttpError(503, "Staff access could not be checked. Try again shortly.");
   if (!data || !roles.includes(data.role)) throw new HttpError(403, "Staff access denied");
   return { id: user.id, role: data.role as "admin" | "finance" | "entry" | "judge" };
 }
@@ -54,7 +56,7 @@ export async function resolveTeamId(db: Database, reference: string) {
 }
 export const passInput = z.union([uuid, z.string().regex(/^v1\.[a-f0-9]{64}$/)]);
 
-export async function verifyUploadChallenge(captcha?: string, required = false) {
+export async function verifyUploadChallenge(captcha?: string, required = false, action = turnstileAction) {
   const secret = process.env.TURNSTILE_SECRET_KEY?.trim();
   if (!required && !secret && !process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY) return;
   if (!secret || !process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY) throw new HttpError(503, "Upload verification is not configured");
@@ -70,8 +72,12 @@ export async function verifyUploadChallenge(captcha?: string, required = false) 
     throw new HttpError(503, "Upload verification is temporarily unavailable");
   }
   if (!response.ok) throw new HttpError(503, "Upload verification is temporarily unavailable");
-  const result = await response.json();
-  if (!result.success || result.action !== turnstileAction || result.hostname !== new URL(env("APP_URL")).hostname) {
+  const result: unknown = await response.json().catch(() => null);
+  if (!result || typeof result !== "object" || !("success" in result) || typeof result.success !== "boolean") {
+    throw new HttpError(503, "Upload verification is temporarily unavailable");
+  }
+  if (!result.success || !("action" in result) || result.action !== action ||
+      !("hostname" in result) || result.hostname !== new URL(env("APP_URL")).hostname) {
     throw new HttpError(400, "Upload verification expired or failed. Try again.");
   }
 }
@@ -135,13 +141,15 @@ export async function teamPass(db: Database, team: { id: string; status_token: s
   return token;
 }
 
-export async function eventSettings(db: Database) {
-  const { data, error } = await db.from("event_settings").select("content").eq("singleton", true).single();
+export async function eventSettings(db: Database, signal?: AbortSignal) {
+  const query = db.from("event_settings").select("content").eq("singleton", true);
+  if (signal) query.retry(false).abortSignal(signal);
+  const { data, error } = await query.single();
   if (error) throw error;
   return { content: eventContent.parse(data.content ?? {}) };
 }
 
-export const publicEventSettings = publicSettingsCache(() => eventSettings(database()));
+export const publicEventSettings = publicSettingsCache(() => eventSettings(database(), AbortSignal.timeout(1500)));
 
 export async function readJson(request: Request): Promise<unknown> {
   const limit = 256_000;

@@ -43,11 +43,11 @@ function QuestAcceptedPanel({ team, heading }: {
       </dl>
       <p>{submitted
         ? "Your Round 1 submission is now awaiting evaluation. Shortlisted teams will receive further instructions through their registered email and team dashboard."
-        : "Open your quest log to submit your Round 1 work when submissions are open."}</p>
+        : "Sign in to your team dashboard to submit your Round 1 Google Drive link when submissions are open."}</p>
       {code && <p>Keep the team name and private code to sign in later. The team leader’s confirmation email contains the code.</p>}
     </> : <p>Open your team workspace to check your registration. The team leader’s confirmation email contains the private code.</p>}
     <div className={styles.actions}>
-      <Link className={styles.primary} href="/dashboard">Open Quest Log <span aria-hidden="true">&rarr;</span></Link>
+      <Link className={styles.primary} href="/login?next=round-one">Go to Team Login <span aria-hidden="true">&rarr;</span></Link>
       <Link className={styles.secondary} href="/">Return to Realm</Link>
       {code && <button className={styles.secondary} type="button" onClick={async () => {
         try { await navigator.clipboard.writeText(code); setMessage("Private code copied."); }

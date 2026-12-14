@@ -10,7 +10,7 @@ type Turnstile = {
   remove(id: string): void;
 };
 
-export function UploadChallenge() {
+export function UploadChallenge({ action = turnstileAction }: { action?: string } = {}) {
   const sitekey = process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY;
   const container = useRef<HTMLDivElement>(null);
   const [ready, setReady] = useState(false);
@@ -22,7 +22,7 @@ export function UploadChallenge() {
     const form = el?.closest("form");
     if (!ready || !sitekey || !turnstile || !el || !form) return;
     const id = turnstile.render(el, {
-      sitekey, action: turnstileAction, size: "flexible", "error-callback": () => setError(true),
+      sitekey, action, size: "flexible", "error-callback": () => setError(true),
     });
     function reset() {
       setError(false);
@@ -33,7 +33,7 @@ export function UploadChallenge() {
       form.removeEventListener(resetUploadChallenge, reset);
       turnstile.remove(id);
     };
-  }, [ready, sitekey]);
+  }, [action, ready, sitekey]);
 
   if (!sitekey) return null;
   return <>

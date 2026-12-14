@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useState, type FormEvent } from "react";
 import { api, attendanceTime, errorMessage, istDate, json, paymentDetails, paymentLabels, rupees, type RosterMember } from "@/lib/frontend";
 import { browserSupabase } from "@/lib/browser-supabase";
-import { textField } from "@/lib/round-frontend";
+import { projectDriveLink, textField } from "@/lib/round-frontend";
 import type { ProjectReceipt } from "@/lib/round-workflow";
 import { maxProofBytes, proofBucket, proofTypes, resetUploadChallenge } from "@/lib/workflow";
 import { EventNav } from "../event";
@@ -16,6 +16,7 @@ import { MemberAvatar } from "../voxel-art";
 import TeamPortal from "./team-portal";
 import { ParticipantNotificationCenter } from "./participant-notification-center";
 import type { ParticipantNotificationPage } from "@/lib/participant-notifications";
+import { teamNextAction } from "@/lib/team-next-action";
 
 type TeamView = "dashboard" | "login" | "team" | "payment" | "submission" | "round-one" | "announcements" | "results";
 type TeamMember = RosterMember & { email?: string; phone?: string; college?: string; academic_year?: string };
@@ -36,6 +37,7 @@ type RoundStatus = {
   paymentReference:string|null;
   upiUri:string|null;upiQr:string|null;passQr:string|null;projects:ProjectReceipt[];participants:TeamMember[];
   roundOneOpen:boolean;finalOpen:boolean;maxPresentationBytes:number;
+  schedule: Parameters<typeof teamNextAction>[0]["schedule"];
 };
 
 function RevisionHistory({ latest }: { latest: ProjectReceipt }) {
@@ -72,12 +74,14 @@ function RevisionHistory({ latest }: { latest: ProjectReceipt }) {
   </details>;
 }
 
-export default function RoundPortal({attendance=false, allowLegacy=false, view="dashboard"}:{attendance?:boolean;allowLegacy?:boolean;view?:TeamView}) {
+export default function RoundPortal({attendance=false, allowLegacy=false, view="dashboard", loginDestination="/dashboard"}:{
+  attendance?: boolean; allowLegacy?: boolean; view?: TeamView; loginDestination?: "/dashboard" | "/dashboard/round-one";
+}) {
   const [legacy,setLegacy]=useState(false);
   const [team,setTeam]=useState<RoundStatus>();
   const [unread,setUnread]=useState(0);
   const router=useRouter();
-  useEffect(()=>{if(view==="login" && team)router.replace("/dashboard");},[view,team,router]);
+  useEffect(()=>{if(view==="login" && team)router.replace(loginDestination);},[view,team,router,loginDestination]);
   const [loading,setLoading]=useState(true);
   const [busy,setBusy]=useState(false);
   const [notice,setNotice]=useState("");
@@ -125,7 +129,7 @@ export default function RoundPortal({attendance=false, allowLegacy=false, view="
     setBusy(true);setError("");setNotice("");
     try {
       const title=textField(form,"title"), repoUrl=textField(form,"repo")||undefined;
-      const project={title,repoUrl,driveUrl:textField(form,"drive"),
+      const project={title,repoUrl,driveUrl:projectDriveLink(form),
         demoUrl:stage==="final" ? textField(form,"demo")||undefined : undefined};
       const result=await api<{submission:ProjectReceipt}>("round/project",json({stage,project,requestId:crypto.randomUUID()}));
       setNotice("Submission saved · revision " + result.submission.version + ".");
@@ -166,6 +170,7 @@ export default function RoundPortal({attendance=false, allowLegacy=false, view="
   const platformFee = team?.platformFeePaise ?? 0;
   const showProjects = !attendance && (dashboard || view === "submission" || view === "round-one");
   const showPass = attendance || dashboard;
+  const nextAction = team && dashboard ? teamNextAction(team) : undefined;
   const result = team?.wave === "backup" ? "Waitlist invitation issued"
     : team?.resultStatus === "selected" ? "Selected in the top 50"
     : team?.resultStatus === "waitlisted" ? "On the waitlist"
@@ -194,15 +199,23 @@ export default function RoundPortal({attendance=false, allowLegacy=false, view="
       <div className="stack">
       <section className="panel stack team-profile">
         <h2>{team.name}</h2><p className="break-text">Team Reference ID {team.reference} · {team.track}</p>
-        <p className="notice">{result}</p>
+        {!dashboard && <><p className="notice">{result}</p>
         <p>{team.paymentStatus==="approved"?"Seat confirmed":team.resultStatus===null?"Selection results are scheduled for 12 January.":
           team.resultStatus==="not_selected"?"Thank you for taking part in Round 1.":
           team.paymentStatus==="not_due"?(team.deadline&&Date.now()>=Date.parse(team.deadline)?"The payment offer expired.":
             team.canPay?"Your payment offer is open.":team.wave?"Check your invitation email for payment access.":"If a seat opens, we’ll email your team.") :
             paymentLabels[team.paymentStatus]}</p>
-        {team.deadline&&<p>Payment deadline {istDate(Date.parse(team.deadline)-60_000)} IST</p>}
+        {team.deadline&&<p>Payment deadline {istDate(Date.parse(team.deadline)-1)} IST</p>}</>}
         <div className="actions"><button className="button secondary compact" onClick={()=>void load()}>Refresh status</button></div>
       </section>
+      {nextAction && <section className="panel stack" aria-labelledby="team-next-action">
+        <h2 id="team-next-action">What to do next</h2>
+        <p className="notice"><strong>{nextAction.status}</strong></p>
+        <p>{nextAction.detail}</p>
+        {nextAction.time && <p><strong>{nextAction.time.label} </strong>
+          <time dateTime={new Date(nextAction.time.at).toISOString()}>{istDate(nextAction.time.at)} IST</time></p>}
+        {nextAction.link && <div className="actions"><Link className="button green compact" href={nextAction.link.href}>{nextAction.link.label}</Link></div>}
+      </section>}
       {view==="announcements" && <ParticipantNotificationCenter key={team.id} onUnreadChange={setUnread} />}
       {view==="results" && <p className="panel">Final results and certificates are awaiting publication.</p>}
       {view==="submission" && team.paymentStatus!=="approved" && <p className="panel">Final submission opens for payment-verified teams during the event submission window.</p>}

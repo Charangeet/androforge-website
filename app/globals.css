@@ -86,9 +86,6 @@ h2 { font-size: clamp(1.2rem, 2.1vw, 1.7rem); }
 .about-panel .reference-art { border-radius: 3px; }
 .about-panel .button { justify-self: start; }
 #sponsors .panel { text-align: center; }
-.faq details { border-bottom: 1px solid #6f7f91; padding: 12px 0; }
-.faq summary { cursor: pointer; font-weight: 750; }
-.faq p { padding-top: 8px; }
 .footer { justify-content: space-between; padding-block: 24px; color: var(--muted); }
 .scene { position: relative; isolation: isolate; min-height: calc(100svh - 65px); padding: 1px 0; }
 .scene-character { position: absolute; bottom: 0; left: 0; width: min(20vw, 320px); z-index: -1; mask-image: linear-gradient(90deg,#000 60%,transparent),linear-gradient(0deg,#000 76%,transparent); mask-composite: intersect; }
@@ -276,7 +273,6 @@ h3 { font-size: 1rem; }
 :root { --landing-nav-height: 74px; --landing-anchor-gap: 16px; }
 .home-world :is(section[id], .jump-target[id], #rules) { scroll-margin-top:calc(var(--landing-nav-height) + env(safe-area-inset-top) + var(--landing-anchor-gap)); }
 .treasure { background: #35291dcc; border-color:#9b784a #59412b #493424 #876540; }
-.registration-gate { background: #10251dc7; }
 @media(max-width:800px){ :root { --landing-nav-height: 112px; } }
 
 .shell.section > :is(h2,p), .footer { text-shadow: 0 1px 1px #080e19, 0 0 4px #080e19; }
