@@ -61,7 +61,7 @@ function CodexPage({ index, rubric, className = "", concealed, style }: {
       {"introduction" in chapter && <p>{chapter.introduction}</p>}
       {"subtitle" in chapter && <h5>{chapter.subtitle}</h5>}
       {"rules" in chapter && <ul>{chapter.rules.map(rule => <li key={rule}>{rule}</li>)}</ul>}
-      {index === 4 && <p>{codexResources.presentationTemplate ? "The official PPT template is available below." : "The official PPT template is awaiting publication."}</p>}
+      {index === 4 && <p>Open the official PPT template below to preview the slides or download the editable PowerPoint.</p>}
     </>}
   </article>;
 }
@@ -71,9 +71,17 @@ function CodexResourceBar({ showSubmission }: { showSubmission: () => void }) {
     <a href={codexResources.schedule} download><span aria-hidden="true">▦</span> Download event schedule</a>
     <button type="button" className={styles.rulesButton} data-page-turn
       onClick={showSubmission}><span aria-hidden="true">▤</span> View submission rules</button>
-    {codexResources.presentationTemplate
-      ? <a href={codexResources.presentationTemplate} download><span aria-hidden="true">▧</span> Download PPT template</a>
-      : <button type="button" disabled><span aria-hidden="true">▧</span> <span>Official PPT template<small>Awaiting publication</small></span></button>}
+    <details className={styles.template}>
+      <summary><span aria-hidden="true">▧</span> Official PPT template</summary>
+      <div className={styles.templateOptions}>
+        <a href={codexResources.presentationTemplate.preview + "#toolbar=0"} target="_blank" rel="noopener">
+          Preview template (PDF)<span aria-hidden="true">↗</span>
+        </a>
+        <a href={codexResources.presentationTemplate.download} download>
+          Download PPT<span aria-hidden="true">↓</span>
+        </a>
+      </div>
+    </details>
   </div>;
 }
 

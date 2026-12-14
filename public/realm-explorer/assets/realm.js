@@ -30,11 +30,17 @@ window.addEventListener("load", reportRealmHeight);
   })();
   let current = 0, opener = null, opening = false, closing = false, selected = null;
   let pendingSelection = null;
-  let carousel, layoutEvents, stage, world;
+  let carousel, layoutEvents, openingTimer, detailAnimation;
   let buttons = [], zones = [];
+  const prefetched = new Map();
   const find = id => realms.findIndex(realm => realm.id === id);
 
   function highlight(id) {
+    if (id && !prefetched.has(id)) {
+      const image = new Image();
+      image.src = `assets/${id}.webp`;
+      prefetched.set(id, image);
+    }
     for (const node of [...buttons, ...zones]) {
       node.classList.toggle("active", (node.dataset.realm || node.dataset.zone) === id);
     }
@@ -52,14 +58,10 @@ window.addEventListener("load", reportRealmHeight);
     if (layout === "mobile") {
       buttons = [];
       zones = [];
-      stage = null;
-      world = null;
       carousel = createRealmCarousel(main, realms, open, reduce, index, signal);
     } else {
       carousel = null;
       main.replaceChildren(get("desktop-realms").content.cloneNode(true));
-      stage = get("map-stage");
-      world = get("map-world");
       buttons = [...main.querySelectorAll("[data-realm]")];
       zones = [...main.querySelectorAll("[data-zone]")];
       for (const zone of zones) {
@@ -113,11 +115,10 @@ window.addEventListener("load", reportRealmHeight);
     for (const [i, button] of [...get("detail-dots").children].entries()) {
       button.setAttribute("aria-current", String(i === current));
     }
-    if (animate && !reduce()) {
-      shell.classList.remove("switching");
-      void shell.offsetWidth;
-      shell.classList.add("switching");
-    }
+    detailAnimation?.cancel();
+    if (animate && !reduce()) detailAnimation = shell.querySelector(".detail-grid").animate(
+      [{ opacity: .72 }, { opacity: 1 }], { duration: 150, easing: "ease-out" }
+    );
     dialog.scrollTop = 0;
   }
 
@@ -125,27 +126,29 @@ window.addEventListener("load", reportRealmHeight);
     if (opening || closing || dialog.open || index < 0) return;
     opening = true;
     opener = button;
-    const realm = realms[index];
-    highlight(realm.id);
-    const origin = `${realm.point[0]}% ${realm.point[1]}%`;
-    world?.style.setProperty("--origin", origin);
-    dialog.style.setProperty("--pop-origin", stage ? origin : "50% 18%");
-    stage?.classList.add("zooming");
     render(index);
-    setTimeout(() => {
-      opening = false;
-      document.body.classList.add("realm-modal-open");
-      parent.postMessage({ type: "realm-dialog", open: true }, location.origin);
-      dialog.showModal();
-      get("close-realm").focus({ preventScroll: true });
-    }, stage && !reduce() ? 340 : 0);
+    if (parent === window) return showDetails();
+    parent.postMessage({ type: "realm-dialog", open: true }, location.origin);
+    openingTimer = setTimeout(showDetails, 120);
   }
+
+  function showDetails() {
+    if (!opening) return;
+    clearTimeout(openingTimer);
+    opening = false;
+    document.body.classList.add("realm-modal-open");
+    dialog.showModal();
+    get("close-realm").focus({ preventScroll: true });
+  }
+
+  window.addEventListener("message", event => {
+    if (event.source === parent && event.origin === location.origin && event.data?.type === "realm-dialog-ready") showDetails();
+  });
 
   function close() {
     if (closing || !dialog.open) return;
     closing = true;
     dialog.classList.add("closing");
-    stage?.classList.remove("zooming");
     setTimeout(() => {
       dialog.close();
       parent.postMessage({ type: "realm-dialog", open: false }, location.origin);
@@ -161,7 +164,7 @@ window.addEventListener("load", reportRealmHeight);
       } else {
         opener?.focus({ preventScroll: true });
       }
-    }, reduce() ? 0 : 300);
+    }, reduce() ? 0 : 140);
   }
 
   for (const [index, realm] of realms.entries()) {

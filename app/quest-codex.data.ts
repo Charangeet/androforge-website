@@ -1,6 +1,9 @@
 export const codexResources = {
   schedule: "/resources/event-schedule.pdf",
-  presentationTemplate: null as string | null,
+  presentationTemplate: {
+    preview: "/resources/androforge-participant-template.pdf",
+    download: "/resources/androforge-participant-template.pptx",
+  },
 };
 
 export const chapters = [

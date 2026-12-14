@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { tracks } from "@/lib/workflow";
 
@@ -39,10 +39,11 @@ export function TrackRealms({ onSelect, problems }: {
     return () => window.removeEventListener("message", receive);
   }, [onSelect, router, syncFrame]);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!expanded) return;
     const previous = document.body.style.overflow;
     document.body.style.overflow = "hidden";
+    frame.current?.contentWindow?.postMessage({ type: "realm-dialog-ready" }, location.origin);
     return () => { document.body.style.overflow = previous; };
   }, [expanded]);
 
