@@ -164,7 +164,7 @@ export async function handleRoundRequest(db: Database, request: Request, action:
 
   if (action === "round/register" && method === "POST") {
     const input = submissionInput.extend({
-      team: roundTeamInput, captcha: z.string().max(2048).optional(),
+      team: roundTeamInput.optional(), captcha: z.string().max(2048).optional(),
     }).strict().parse(await readJson(request));
     const { status, code, existing } = await previousRegistration(db, input);
     const settings = await roundSettings(db);
@@ -184,6 +184,7 @@ export async function handleRoundRequest(db: Database, request: Request, action:
         headers: { "Set-Cookie": sessionCookie(request, null) },
       });
     }
+    if (!input.team) throw new HttpError(404, "No completed registration was found for this attempt.");
     if (!registrationOpen(settings)) throw new HttpError(409, "Registration is closed");
     const localHosts = ["localhost", "127.0.0.1", "[::1]"];
     const localRegistration = [request.url, process.env.APP_URL ?? request.url]

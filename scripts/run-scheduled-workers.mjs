@@ -2,11 +2,12 @@ const origin = new URL(process.env.APP_URL ?? "");
 const loopback = ["localhost", "127.0.0.1", "[::1]"].includes(origin.hostname);
 const secret = process.env.EMAIL_JOB_SECRET?.trim();
 
-if ((!loopback && origin.protocol !== "https:") || !secret || origin.username || origin.password) {
+if ((origin.protocol !== "https:" && !(loopback && origin.protocol === "http:")) ||
+    !secret || origin.username || origin.password) {
   throw new Error("Set APP_URL to the HTTPS app origin (or local test URL) and configure EMAIL_JOB_SECRET.");
 }
 
-for (const worker of ["email", "announcements"]) {
+await Promise.all(["email", "announcements"].map(async worker => {
   try {
     const response = await fetch(new URL("/api/jobs/" + worker, origin), {
       method: "POST",
@@ -20,4 +21,4 @@ for (const worker of ["email", "announcements"]) {
     console.error(`Worker ${worker} failed: ${error instanceof Error ? error.message : "request failed"}`);
     process.exitCode = 1;
   }
-}
+}));

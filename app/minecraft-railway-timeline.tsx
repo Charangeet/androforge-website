@@ -26,7 +26,7 @@ function RailwayStation({ milestone, index, now }: { milestone: Milestone; index
   const start = Date.parse(milestone.at);
   const status = now < start ? "Upcoming" : "until" in milestone && now < Date.parse(milestone.until)
     ? "Scheduled window" : "Scheduled date reached";
-  const registrationOpen = now >= Date.parse(roundTimeline[0].at) && now <= Date.parse(roundTimeline[2].at);
+  const registrationOpen = now >= Date.parse(roundTimeline[0].at) && now < Date.parse(roundTimeline[2].at);
   return <li className={styles.station} style={{ "--station-accent": accent } as CSSProperties} data-rail-station>
     <span className={styles.stop} data-rail-stop aria-hidden="true" />
     <div className={styles.building} aria-hidden="true">

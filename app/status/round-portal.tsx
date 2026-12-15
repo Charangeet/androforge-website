@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { api, attendanceTime, errorMessage, istDate, json, paymentDetails, paymentLabels, rupees, type RosterMember } from "@/lib/frontend";
 import { browserSupabase } from "@/lib/browser-supabase";
 import { projectDriveLink, textField } from "@/lib/round-frontend";
@@ -86,8 +86,10 @@ export default function RoundPortal({attendance=false, allowLegacy=false, view="
   const [busy,setBusy]=useState(false);
   const [notice,setNotice]=useState("");
   const [error,setError]=useState("");
+  const projectAttempts = useRef<Partial<Record<ProjectReceipt["stage"], { key: string; id: string }>>>({});
 
   async function load() {
+    setError("");
     try {
       const response=await fetch("/api/round/status");
       if (response.status===401) {setTeam(undefined);return;}
@@ -131,11 +133,16 @@ export default function RoundPortal({attendance=false, allowLegacy=false, view="
       const title=textField(form,"title"), repoUrl=textField(form,"repo")||undefined;
       const project={title,repoUrl,driveUrl:projectDriveLink(form),
         demoUrl:stage==="final" ? textField(form,"demo")||undefined : undefined};
-      const result=await api<{submission:ProjectReceipt}>("round/project",json({stage,project,requestId:crypto.randomUUID()}));
+      const key = JSON.stringify([team.id, project]);
+      const previousAttempt = projectAttempts.current[stage];
+      const requestId = previousAttempt?.key === key ? previousAttempt.id : crypto.randomUUID();
+      projectAttempts.current[stage] = { key, id: requestId };
+      const result=await api<{submission:ProjectReceipt}>("round/project",json({stage,project,requestId}));
+      delete projectAttempts.current[stage];
       setNotice("Submission saved · revision " + result.submission.version + ".");
       await load();
     } catch(failure){setError(errorMessage(failure));}
-    finally{element.dispatchEvent(new Event(resetUploadChallenge));setBusy(false);}
+    finally{setBusy(false);}
   }
 
   async function pay(event:FormEvent<HTMLFormElement>) {
@@ -192,7 +199,7 @@ export default function RoundPortal({attendance=false, allowLegacy=false, view="
     {team&&<div className="portal-layout">
       <PortalNavigation items={navigation} current={current} label="Team tools">
         <button className="button secondary compact" onClick={async()=>{
-          try{await api("round/logout",json({}));setTeam(undefined);setUnread(0);setNotice("");setError("");}
+          try{await api("round/logout",json({}));projectAttempts.current={};setTeam(undefined);setUnread(0);setNotice("");setError("");}
           catch(failure){setError(errorMessage(failure));}
         }}>Sign out</button>
       </PortalNavigation>
@@ -200,7 +207,10 @@ export default function RoundPortal({attendance=false, allowLegacy=false, view="
       <section className="panel stack team-profile">
         <h2>{team.name}</h2><p className="break-text">Team Reference ID {team.reference} · {team.track}</p>
         {!dashboard && <><p className="notice">{result}</p>
-        <p>{team.paymentStatus==="approved"?"Seat confirmed":team.resultStatus===null?"Selection results are scheduled for 12 January.":
+        <p>{team.paymentStatus==="approved"?"Seat confirmed":team.resultStatus===null?
+          Date.now()<Date.parse(team.schedule.resultsOpenAt)
+            ?"Selection results are scheduled for " + istDate(team.schedule.resultsOpenAt) + " IST."
+            :"Your team’s selection result is awaiting publication.":
           team.resultStatus==="not_selected"?"Thank you for taking part in Round 1.":
           team.paymentStatus==="not_due"?(team.deadline&&Date.now()>=Date.parse(team.deadline)?"The payment offer expired.":
             team.canPay?"Your payment offer is open.":team.wave?"Check your invitation email for payment access.":"If a seat opens, we’ll email your team.") :
@@ -265,7 +275,7 @@ export default function RoundPortal({attendance=false, allowLegacy=false, view="
         </form>
       </div>}
       {view==="payment"&&!team.canPay&&<section className="panel stack">
-        <h2>Payment status</h2><p>{team.paymentStatus==="approved"?"Your seat is confirmed.":team.paymentStatus==="pending"?"Finance is reviewing your payment proof.":"You don?t have an open payment invitation."}</p>
+        <h2>Payment status</h2><p>{team.paymentStatus==="approved"?"Your seat is confirmed.":team.paymentStatus==="pending"?"Finance is reviewing your payment proof.":"You don’t have an open payment invitation."}</p>
         {team.note&&<p className="notice">{team.note}</p>}
       </section>}
       {attendance&&!team.passQr&&<section className="panel stack"><h2>Entry pass pending</h2><p>Your active team QR appears here after finance verifies your payment.</p></section>}
@@ -274,7 +284,7 @@ export default function RoundPortal({attendance=false, allowLegacy=false, view="
           <p>{team.paymentStatus==="approved"?"Active for entry":"Inactive until payment is verified"}</p>
           <img className="qr" src={team.passQr} width={185} height={185} alt="Team entry QR"/>
           <a className="button purple compact" href={team.passQr} download="androforge-team-pass.png">Download QR</a>
-          {attendance?<p>Bring each participant?s college ID. Staff use this one QR to check in each team member.</p>:<Link href="/dashboard/pass">Open attendance</Link>}
+          {attendance?<p>Bring each participant’s college ID. Staff use this one QR to check in each team member.</p>:<Link href="/dashboard/pass">Open attendance</Link>}
         </section>
         <section className="panel stack"><h2>Participant attendance</h2><ul className="roster">
           {team.participants.map(member=>{const time=attendanceTime(member.attendance);return <li key={member.id}>

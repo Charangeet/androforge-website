@@ -41,10 +41,12 @@ export async function POST(request: Request) {
   const headers = { "Cache-Control": "no-store" };
   try {
     checkJobSecret(request);
-    if (process.env.STAGING_DISABLE_EMAIL === "true") return Response.json({ disabled: true }, { headers });
     const db = database();
     const published = await db.rpc("publish_due_announcements");
     if (published.error) throw published.error;
+    if (process.env.STAGING_DISABLE_EMAIL === "true") {
+      return Response.json({ disabled: true, published: published.data, processed: 0 }, { headers });
+    }
     const settings = {
       key: env("BREVO_API_KEY"),
       sender: { email: z.email().parse(env("EMAIL_FROM")), name: process.env.EMAIL_FROM_NAME?.trim() || env("EVENT_NAME") },

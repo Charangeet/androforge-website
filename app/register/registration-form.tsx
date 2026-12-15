@@ -37,6 +37,7 @@ export default function RegistrationForm() {
   const [draft,setDraft] = useState<Record<string,string>>({});
   const [reviewMembers, setReviewMembers] = useState<Record<string, string>[]>([]);
   const identity = useRef<{submissionId:string;submissionKey:string}>(null);
+  const [canRecover, setCanRecover] = useState(false);
 
   useEffect(() => {
     try {
@@ -50,7 +51,10 @@ export default function RegistrationForm() {
         if (tracks.some(track=>track===savedTrack)) setSelectedTrack(savedTrack);
       }
       const request = sessionStorage.getItem(requestKey);
-      if (request) identity.current=JSON.parse(request) as typeof identity.current;
+      if (request) {
+        identity.current=JSON.parse(request) as typeof identity.current;
+        setCanRecover(Boolean(identity.current));
+      }
     } catch { /* Registration is available without browser storage. */ }
     const realm = currentTrackName(new URLSearchParams(window.location.search).get("track") ?? "");
     if (realm && tracks.some(track => track === realm)) setSelectedTrack(realm);
@@ -92,6 +96,28 @@ export default function RegistrationForm() {
       sessionStorage.setItem(draftKey,JSON.stringify(details));
       setMessage("Draft saved in this browser tab. Use a private device.");
     } catch { setMessage("This browser could not save the draft."); }
+  }
+
+  function showReceipt(result: RegistrationResult) {
+    try { sessionStorage.removeItem(draftKey); sessionStorage.removeItem(requestKey); } catch { /* Storage is optional. */ }
+    identity.current = null;
+    setCanRecover(false);
+    setReceipt(result);
+    router.replace("/register/confirmation");
+  }
+
+  async function recoverReceipt() {
+    if (!identity.current || busy) return;
+    setBusy(true);
+    setError("");
+    try {
+      const result = await api<RegistrationResult>("round/register", json(identity.current));
+      showReceipt(result);
+    } catch (failure) {
+      setError(errorMessage(failure));
+    } finally {
+      setBusy(false);
+    }
   }
 
   async function register(event:FormEvent<HTMLFormElement>) {
@@ -137,14 +163,12 @@ export default function RegistrationForm() {
     try {
       const submission=identity.current ?? {submissionId:crypto.randomUUID(),submissionKey:crypto.randomUUID()};
       identity.current=submission;
+      setCanRecover(true);
       try { sessionStorage.setItem(requestKey,JSON.stringify(submission)); } catch { /* Storage is optional. */ }
       const result=await api<RegistrationResult>("round/register",json({
         ...submission,team:input.data,captcha:form.get("cf-turnstile-response")||undefined,
       }));
-      try { sessionStorage.removeItem(draftKey); sessionStorage.removeItem(requestKey); } catch { /* Storage is optional. */ }
-      setMessage("");
-      setReceipt(result);
-      router.replace("/register/confirmation");
+      showReceipt(result);
     } catch (failure) { setError(errorMessage(failure)); }
     finally { element.dispatchEvent(new Event(resetUploadChallenge)); setBusy(false); }
   }
@@ -152,6 +176,11 @@ export default function RegistrationForm() {
   return <section id="registration" tabIndex={-1} className="shell section stack">
     <h2>Round 1 registration</h2>
     {error && <p className="notice error" role="alert">{error}</p>}
+    {canRecover && <div className="actions">
+      <button type="button" className="button secondary" disabled={busy} onClick={() => void recoverReceipt()}>
+        Recover registration receipt
+      </button>
+    </div>}
     {!config && !error && <p className="notice" role="status">Loading registration…</p>}
     {config && !config.registrationOpen && <div className="panel stack">
       <p>{Date.now()<Date.parse(config.registrationOpensAt)
