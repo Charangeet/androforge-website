@@ -17,6 +17,7 @@ import TeamPortal from "./team-portal";
 import { ParticipantNotificationCenter } from "./participant-notification-center";
 import type { ParticipantNotificationPage } from "@/lib/participant-notifications";
 import { teamNextAction } from "@/lib/team-next-action";
+import type { DashboardDestination } from "@/lib/team-dashboard";
 
 type TeamView = "dashboard" | "login" | "team" | "payment" | "submission" | "round-one" | "announcements" | "results";
 type TeamMember = RosterMember & { email?: string; phone?: string; college?: string; academic_year?: string };
@@ -31,7 +32,7 @@ const teamNavigation = [
 ] as const;
 
 type RoundStatus = {
-  id:string;reference:string;name:string;track:string;resultStatus:"selected"|"waitlisted"|"not_selected"|null;
+  id:string;reference:string;name:string;track:string;problemStatement:string|null;resultStatus:"selected"|"waitlisted"|"not_selected"|null;
   paymentStatus:keyof typeof paymentLabels;wave:"primary"|"backup"|null;deadline:string|null;canPay:boolean;
   amount:number|null;note:string|null;refund?:string;basis?:string;feePaise?:number;platformFeePaise?:number;upiId?:string;payee?:string;
   paymentReference:string|null;
@@ -75,7 +76,7 @@ function RevisionHistory({ latest }: { latest: ProjectReceipt }) {
 }
 
 export default function RoundPortal({attendance=false, allowLegacy=false, view="dashboard", loginDestination="/dashboard"}:{
-  attendance?: boolean; allowLegacy?: boolean; view?: TeamView; loginDestination?: "/dashboard" | "/dashboard/round-one";
+  attendance?: boolean; allowLegacy?: boolean; view?: TeamView; loginDestination?: DashboardDestination;
 }) {
   const [legacy,setLegacy]=useState(false);
   const [team,setTeam]=useState<RoundStatus>();
@@ -298,6 +299,9 @@ export default function RoundPortal({attendance=false, allowLegacy=false, view="
         if(stage==="final"&&team.paymentStatus!=="approved")return null;
         return <section className="panel stack" key={stage}>
           <h2>{stage==="round_one"?"Round 1 submission":"Event project submission"}</h2>
+          {view === "round-one" && (team.problemStatement
+            ? <details><summary>{team.track} problem statement</summary><p className="policy-text">{team.problemStatement}</p></details>
+            : open && <p>The problem statement for this track is currently unavailable.</p>)}
           {previous&&<p className="notice success">{previous.title} · revision {previous.version} · {istDate(previous.created_at)} IST
             <br/><small className="break-text">Submission {previous.id}</small></p>}
           {(stage==="round_one" ? previous?.demo_url : previous?.drive_url) && <a href={stage==="round_one" ? previous?.demo_url ?? undefined : previous?.drive_url ?? undefined} target="_blank" rel="noreferrer">Open submitted Google Drive file</a>}

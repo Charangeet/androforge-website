@@ -1,4 +1,7 @@
 import type { NextConfig } from "next";
+import { PHASE_DEVELOPMENT_SERVER, PHASE_PRODUCTION_BUILD, PHASE_PRODUCTION_SERVER } from "next/constants";
+
+const productionSupabaseUrl = "https://vsvdbddjllgflnmzqabp.supabase.co";
 
 const documentPolicy = (ancestors: "'none'" | "'self'") =>
   `frame-ancestors ${ancestors}; object-src 'none'; base-uri 'self'`;
@@ -21,4 +24,14 @@ const config: NextConfig = {
     }];
   },
 };
-export default config;
+export default function nextConfig(phase: string): NextConfig {
+  if (phase === PHASE_DEVELOPMENT_SERVER || phase === PHASE_PRODUCTION_BUILD || phase === PHASE_PRODUCTION_SERVER) {
+    for (const name of ["SUPABASE_URL", "NEXT_PUBLIC_SUPABASE_URL"]) {
+      const url = process.env[name]?.trim();
+      if (url && url.replace(/\/$/, "") !== productionSupabaseUrl) {
+        throw new Error(`${name} must point to the designated Supabase project at ${productionSupabaseUrl}.`);
+      }
+    }
+  }
+  return config;
+}

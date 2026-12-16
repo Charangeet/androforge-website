@@ -31,6 +31,8 @@ pwsh -File scripts/verify-release.ps1 -AssetPack "C:/path/to/androforge-runtime-
 
 The script checks the archive’s SHA-256, restores the runtime files under `public/`, installs the locked dependencies, and runs the production build. It starts a loopback-only server and checks that all tracked and unpacked public files are served intact, including the schedule PDF. It also checks literal asset paths in application code. No Supabase or email credentials are needed for this check. When runtime artwork changes, publish a new approved pack and update the verifier’s expected SHA-256.
 
+Vercel restores the approved runtime archive before running the production build or a preview build. The build command in `vercel.json` runs `scripts/restore-runtime-assets.mjs`, which verifies the archive checksum and fills missing files under `public/`. To update the archive, publish the new pack on the Andropedia runtime-pack project and update its URL and SHA-256 in both release scripts.
+
 ## Architecture
 
 The project uses Next.js App Router, React, and TypeScript. The landing page renders on the server, with client components for the hero, railway, and registration quest. The realm explorer is embedded as a same-origin iframe with shared district data and modal logic for its desktop map and mobile carousel.
@@ -61,10 +63,12 @@ supabase/
 
 Team sign-in uses the team name and private code to establish a server-validated session. Staff sign in with Supabase Auth, and API permission checks use the staff roles in Postgres. Postgres functions enforce transactional registration, selection, payment, and attendance rules. Uploads use signed URLs and private buckets. Brevo delivers transactional messages recorded in the email queue.
 
+Staff sign in with a login ID such as `af-judge` and a password. Provision the account in Supabase Auth with the internal address `<login-id>@staff.androforge.invalid`, confirm it administratively, and assign its user ID the intended role in `public.staff`. The internal address is an authentication identifier and does not receive mail.
+
 ## Configure the backend
 
-1. Use a separate Supabase project for development. Apply the SQL files in `supabase/migrations/` in filename order. Create development staff users in Supabase Auth and assign their user IDs roles in `public.staff`.
-2. Create a local, Git-ignored `.env.local`. Set the following variables using development credentials.
+1. Use the designated AndroForge production Supabase project for the app. Apply reviewed SQL migrations in filename order. Assign staff roles to their Supabase Auth user IDs in `public.staff`.
+2. Create a local, Git-ignored `.env.local`. Use the designated project's Supabase credentials and set the following variables.
 
    | Variables | Purpose |
    | --- | --- |
@@ -85,6 +89,8 @@ Team sign-in uses the team name and private code to establish a server-validated
 On a scheduler that can run Node.js, run `node scripts/run-scheduled-workers.mjs` once a minute with `APP_URL` and `EMAIL_JOB_SECRET` in the scheduler environment. The script calls both endpoints and reports a failed invocation with a nonzero exit code. Keep `STAGING_DISABLE_EMAIL=true` until sending is authorized for that environment.
 
 ### Public registration protection
+
+Set both `SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_URL` to `https://vsvdbddjllgflnmzqabp.supabase.co` and use that project's keys. The dev server, production build, and production server reject URLs from other Supabase projects. Set the public URL before building because Next.js embeds it in the staff sign-in bundle. Keep `STAGING_DISABLE_EMAIL=true` on localhost to suppress email delivery.
 
 Add the deployed hostname to the Cloudflare Turnstile widget. Set its site key and secret using the environment variables above, and set `APP_URL` to the matching public origin. The registration widget uses the `team_registration` action, which the server checks along with the hostname. Keep test credentials in local or isolated test environments.
 

@@ -250,9 +250,9 @@ async function handle(request: Request, context: Context): Promise<Response> {
 
     if (action === "jobs/email" && method === "POST") {
       checkJobSecret(request);
+      const emails = await deliverEmailJobs(db);
       const selection = await db.rpc("advance_round_selection");
       if (selection.error) throw selection.error;
-      const emails = await deliverEmailJobs(db);
       const [receipts, presentations] = await Promise.all([cleanIncomingProofs(db), cleanIncomingProofs(db, projectBucket)]);
       return Response.json({ ...emails, selection: selection.data, removedUploads: receipts + presentations });
     }

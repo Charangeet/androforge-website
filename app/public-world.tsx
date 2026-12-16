@@ -41,8 +41,10 @@ export function EventGuide({ content, codex }: {
   return <>
     <MinecraftRailwayTimeline now={Date.now()} />
     <section className="shell section" id="prizes">
-      <article className="panel stack treasure"><h2>Prizes and judging</h2>
-        {content.prizes ? <p className="policy-text">{content.prizes}</p> : <p>Prize details will be published here.</p>}
+      <article className="panel stack treasure"><h2>Prize pool</h2>
+        <p className="prize-pool-amount"><strong aria-label="50,000 rupees">₹50K</strong></p>
+        <p>Plus swag kits and more.</p>
+        {content.prizes && <p className="policy-text">{content.prizes}</p>}
         {content.judging && <><h3>Judging criteria</h3><p className="policy-text">{content.judging}</p></>}
       </article>
     </section>
