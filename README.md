@@ -31,6 +31,8 @@ pwsh -File scripts/verify-release.ps1 -AssetPack "C:/path/to/androforge-runtime-
 
 The script checks the archive’s SHA-256, restores the runtime files under `public/`, installs the locked dependencies, and runs the production build. It starts a loopback-only server and checks that all tracked and unpacked public files are served intact, including the schedule PDF. It also checks literal asset paths in application code. No Supabase or email credentials are needed for this check. When runtime artwork changes, publish a new approved pack and update the verifier’s expected SHA-256.
 
+Vercel restores the approved runtime archive before running the production build or a preview build. The build command in `vercel.json` runs `scripts/restore-runtime-assets.mjs`, which verifies the archive checksum and fills missing files under `public/`. To update the archive, publish the new pack on the Andropedia runtime-pack project and update its URL and SHA-256 in both release scripts.
+
 ## Architecture
 
 The project uses Next.js App Router, React, and TypeScript. The landing page renders on the server, with client components for the hero, railway, and registration quest. The realm explorer is embedded as a same-origin iframe with shared district data and modal logic for its desktop map and mobile carousel.
