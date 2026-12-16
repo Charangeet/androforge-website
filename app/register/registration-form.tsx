@@ -36,9 +36,10 @@ export default function RegistrationForm() {
   const [busy,setBusy] = useState(false);
   const [message,setMessage] = useState("");
   const [error,setError] = useState("");
-  const [draft,setDraft] = useState<Record<string,string>>({});
+  const [draft,setDraft] = useState<Record<string,string>>();
   const [reviewMembers, setReviewMembers] = useState<Record<string, string>[]>([]);
   const identity = useRef<{submissionId:string;submissionKey:string}>(null);
+  const [canRecover, setCanRecover] = useState(false);
 
   useEffect(() => {
     try {
@@ -52,8 +53,12 @@ export default function RegistrationForm() {
         if (tracks.some(track=>track===savedTrack)) setSelectedTrack(savedTrack);
       }
       const request = sessionStorage.getItem(requestKey);
-      if (request) identity.current=JSON.parse(request) as typeof identity.current;
+      if (request) {
+        identity.current=JSON.parse(request) as typeof identity.current;
+        setCanRecover(Boolean(identity.current));
+      }
     } catch { /* Registration is available without browser storage. */ }
+    setDraft(current => current ?? {});
     const realm = currentTrackName(new URLSearchParams(window.location.search).get("track") ?? "");
     if (realm && tracks.some(track => track === realm)) setSelectedTrack(realm);
     let active = true;
@@ -94,6 +99,28 @@ export default function RegistrationForm() {
       sessionStorage.setItem(draftKey,JSON.stringify(details));
       setMessage("Draft saved in this browser tab. Use a private device.");
     } catch { setMessage("This browser could not save the draft."); }
+  }
+
+  function showReceipt(result: RegistrationResult) {
+    try { sessionStorage.removeItem(draftKey); sessionStorage.removeItem(requestKey); } catch { /* Storage is optional. */ }
+    identity.current = null;
+    setCanRecover(false);
+    setReceipt(result);
+    router.replace("/register/confirmation");
+  }
+
+  async function recoverReceipt() {
+    if (!identity.current || busy) return;
+    setBusy(true);
+    setError("");
+    try {
+      const result = await api<RegistrationResult>("round/register", json(identity.current));
+      showReceipt(result);
+    } catch (failure) {
+      setError(errorMessage(failure));
+    } finally {
+      setBusy(false);
+    }
   }
 
   async function register(event:FormEvent<HTMLFormElement>) {
@@ -138,14 +165,12 @@ export default function RegistrationForm() {
     try {
       const submission=identity.current ?? {submissionId:crypto.randomUUID(),submissionKey:crypto.randomUUID()};
       identity.current=submission;
+      setCanRecover(true);
       try { sessionStorage.setItem(requestKey,JSON.stringify(submission)); } catch { /* Storage is optional. */ }
       const result=await api<RegistrationResult>("round/register",json({
         ...submission,team:input.data,captcha:form.get("cf-turnstile-response")||undefined,
       }));
-      try { sessionStorage.removeItem(draftKey); sessionStorage.removeItem(requestKey); } catch { /* Storage is optional. */ }
-      setMessage("");
-      setReceipt(result);
-      router.replace("/register/confirmation");
+      showReceipt(result);
     } catch (failure) { setError(errorMessage(failure)); }
     finally { element.dispatchEvent(new Event(resetUploadChallenge)); setBusy(false); }
   }
@@ -153,6 +178,13 @@ export default function RegistrationForm() {
   return <section id="registration" tabIndex={-1} className="shell section stack">
     <h2>Round 1 registration</h2>
     {error && <p className="notice error" role="alert">{error}</p>}
+    {canRecover && <div className="actions">
+      <button type="button" className="button secondary" disabled={busy} onClick={() => void recoverReceipt()}>
+        Recover registration receipt
+      </button>
+    </div>}
+    {!draft && <p role="status">Loading registration…</p>}
+    {draft && <>
       <ol className="registration-steps" aria-label="Registration quests">
         {quests.map((quest, index) => <li key={quest} aria-current={index === step ? "step" : undefined}
           className={index < step ? "complete" : undefined}>{index + 1}. {quest}</li>)}
@@ -203,9 +235,9 @@ export default function RegistrationForm() {
       <label className="field">Select your track<select value={selectedTrack} onChange={event=>setSelectedTrack(event.target.value)} required>
         <option value="">Choose a realm</option>{tracks.map(track=><option key={track}>{track}</option>)}
       </select></label>
-      {selectedTrack && config?.problems[selectedTrack as keyof RoundPublic["problems"]] && <details>
+      {selectedTrack && (config?.problems[selectedTrack as keyof RoundPublic["problems"]] ? <details>
         <summary>{selectedTrack} problem statement</summary><p className="policy-text">{config.problems[selectedTrack as keyof RoundPublic["problems"]]}</p>
-      </details>}
+      </details> : <p>The problem statement for this track is currently unavailable.</p>)}
       <p>After registering, sign in with your team name and private code to submit your Round 1 Google Drive link.</p>
       <h2 className="jump-target" id="registration-consent">Consent and submit</h2>
       {step === 2 && <UploadChallenge action={registrationTurnstileAction} />}
@@ -221,6 +253,6 @@ export default function RegistrationForm() {
           {step === 0 ? "Next: team members" : step === 1 ? "Next: track and registration" : busy?"Registering…":"Register team for free"}
         </button>
       </div>
-    </form>
+    </form></>}
   </section>;
 }

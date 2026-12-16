@@ -120,6 +120,28 @@ async function paymentAvailable(db: Database, team: RoundTeam) {
   return !!data?.sent_at;
 }
 
+async function checkPublicPresentation(link: string) {
+  // The submission schema has already validated the Google origin and file ID.
+  const source = new URL(link);
+  const id = source.pathname.match(/\/d\/([\w-]+)/)?.[1] ?? source.searchParams.get("id");
+  const preview = new URL(source.hostname === "docs.google.com"
+    ? "https://docs.google.com/presentation/d/" + id + "/view"
+    : "https://drive.google.com/file/d/" + id + "/view");
+  const resourceKey = source.searchParams.get("resourcekey");
+  if (resourceKey) preview.searchParams.set("resourcekey", resourceKey);
+
+  const response = await fetch(preview, {
+    cache: "no-store", redirect: "manual", signal: AbortSignal.timeout(3000),
+  }).catch(() => null);
+  if (!response) return;
+  void response.body?.cancel().catch(() => {});
+  const location = response.headers.get("location");
+  const asksForSignIn = location && URL.parse(location, preview)?.hostname === "accounts.google.com";
+  if ([401, 403, 404, 410].includes(response.status) || asksForSignIn) {
+    throw new HttpError(400, "Google could not open this file without signing in. Check the file link and set General access to Anyone with the link → Viewer.");
+  }
+}
+
 export async function handleRoundRequest(db: Database, request: Request, action: string) {
   const method = request.method;
   if (action === "round/config" && method === "GET") {
@@ -166,7 +188,7 @@ export async function handleRoundRequest(db: Database, request: Request, action:
 
   if (action === "round/register" && method === "POST") {
     const input = submissionInput.extend({
-      team: roundTeamInput, captcha: z.string().max(2048).optional(),
+      team: roundTeamInput.optional(), captcha: z.string().max(2048).optional(),
     }).strict().parse(await readJson(request));
     const { status, code, existing } = await previousRegistration(db, input);
     const settings = await roundSettings(db);
@@ -187,6 +209,7 @@ export async function handleRoundRequest(db: Database, request: Request, action:
         headers: { "Set-Cookie": sessionCookie(request, null) },
       });
     }
+    if (!input.team) throw new HttpError(404, "No completed registration was found for this attempt.");
     const localHosts = ["localhost", "127.0.0.1", "[::1]"];
     const localRegistration = [request.url, process.env.APP_URL ?? request.url]
       .every(value => localHosts.includes(new URL(value).hostname));
@@ -227,6 +250,7 @@ export async function handleRoundRequest(db: Database, request: Request, action:
       team.payment_status !== "approved" || !isBetween(settings.final_opens_at,settings.final_closes_at)) {
       throw new HttpError(409,"Project submissions are closed");
     }
+    if (stage === "round_one") await checkPublicPresentation(project.driveUrl);
     const result = await db.rpc("save_project_submission", {
       p_team: team.id, p_stage: stage, p_request: requestId,
       p_project: { title: project.title, repoUrl: project.repoUrl,
@@ -258,6 +282,10 @@ export async function handleRoundRequest(db: Database, request: Request, action:
   if (action === "round/status" && method === "GET") {
     const team = await currentTeam(db, request);
     const settings = await roundSettings(db);
+    const track = currentTrackName(team.track);
+    const problems = problemsInput.safeParse(settings.problems);
+    const problemStatement = Date.now() >= Date.parse(settings.problems_open_at) && problems.success
+      ? problems.data[track as keyof typeof problems.data] || null : null;
     const latest = await Promise.all(["round_one", "final"].map(stage =>
       db.from("project_submissions").select(receiptFields).eq("team_id", team.id).eq("stage", stage)
         .order("version", { ascending: false }).limit(1).maybeSingle()));
@@ -285,7 +313,8 @@ export async function handleRoundRequest(db: Database, request: Request, action:
       note = (Array.isArray(review) ? review[0] : review)?.note ?? null;
     }
     return Response.json({
-      id: team.id, reference: team.reference_id, name: team.name, track: currentTrackName(team.track), resultStatus: settings.results_published_at ? team.result_status : null,
+      id: team.id, reference: team.reference_id, name: team.name, track, problemStatement,
+      resultStatus: settings.results_published_at ? team.result_status : null,
       paymentStatus: team.payment_status, wave: team.payment_wave, deadline: team.payment_deadline, canPay, amount, note,
       refund: terms?.refund, basis: terms?.basis, feePaise: terms?.feePaise, platformFeePaise: terms?.platformFeePaise,
       payee: canPay ? terms?.payee : undefined, upiId: canPay ? terms?.upiId : undefined, upiUri, paymentReference,

@@ -11,7 +11,7 @@ export function ProjectFields({ stage, previous }: {
           placeholder="https://drive.google.com/file/d/…/view" aria-describedby={`project-drive-help-${stage}`} required />
       </label>
       <p id={`project-drive-help-${stage}`}>{stage === "round_one" ?
-        "Use a file from any Google account. For evaluators to open it, set General access to Anyone with the link (Viewer), then copy and paste the link. Keep it accessible through evaluation. Use up to eight slides, including the cover. PDF is preferred." :
+        "Set General access to Anyone with the link (Viewer), then copy the link and open it in a private window to check that it works without signing in. Keep it accessible through evaluation. Use up to eight slides, including the cover. PDF is preferred." :
         <>Open your presentation or PDF and choose Share. Add <strong>{andropediaSupportEmail}</strong>
           {" "}as a Viewer, then choose Copy link and paste it here. Keep the file accessible through evaluation.</>}</p>
   </>;

@@ -33,10 +33,12 @@ export async function POST(request: Request) {
   const headers = { "Cache-Control": "no-store" };
   try {
     checkJobSecret(request);
-    if (process.env.STAGING_DISABLE_EMAIL === "true") return Response.json({ disabled: true }, { headers });
     const db = database();
     const published = await db.rpc("publish_due_announcements");
     if (published.error) throw published.error;
+    if (process.env.STAGING_DISABLE_EMAIL === "true") {
+      return Response.json({ disabled: true, published: published.data, processed: 0 }, { headers });
+    }
     const send = await outboundEmail(env);
     const batch = await db.rpc("claim_announcement_emails");
     if (batch.error) throw batch.error;
