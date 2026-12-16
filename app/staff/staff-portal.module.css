@@ -1,0 +1,15 @@
+.passwordRow {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: stretch;
+  gap: 8px;
+}
+
+.passwordRow input {
+  min-width: 0;
+}
+
+.passwordRow button {
+  min-width: 44px;
+  padding-inline: 10px;
+}

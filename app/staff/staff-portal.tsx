@@ -13,6 +13,7 @@ import { JudgeDesk } from "./judge-desk";
 import { RoundReviewDesk } from "./round-review-desk";
 import { AnnouncementPreview } from "./announcement-preview";
 import { PortalNavigation } from "../portal-navigation";
+import styles from "./staff-portal.module.css";
 
 type Role = "admin" | "finance" | "entry" | "judge";
 
@@ -39,6 +40,7 @@ export default function StaffPortal({ entry = false, view = "dashboard" }: { ent
   const [reviewRevision, setReviewRevision] = useState(0);
   const [accessCheck, setAccessCheck] = useState(0);
   const [busy, setBusy] = useState(false);
+  const [passwordVisible, setPasswordVisible] = useState(false);
   const [error, setError] = useState("");
 
   useEffect(() => {
@@ -100,6 +102,7 @@ export default function StaffPortal({ entry = false, view = "dashboard" }: { ent
         email: `${staffId}@staff.androforge.invalid`, password: String(form.get("password")),
       });
       if (error) throw error;
+      setPasswordVisible(false);
     } catch (failure) {
       if (isAuthRetryableFetchError(failure)) setError(authUnavailable);
       else if (isAuthApiError(failure) && failure.code === "invalid_credentials") {
@@ -133,12 +136,29 @@ export default function StaffPortal({ entry = false, view = "dashboard" }: { ent
   return <><EventNav /><div className={"scene " + (entry ? "check-in-scene" : "staff-scene")}>
     <main className="subpage staff-live stack">
       <header className="page-heading"><h1 className="stone-title">{entry ? "Hackathon check-in" : pageTitles[view]}</h1></header>
-      {error && <p className="notice error" role="alert">{error}</p>}
+      {error && session !== null && <p className="notice error" role="alert">{error}</p>}
       {session === undefined && !error && <p className="notice" role="status">Loading {isJudgePage ? "judge" : "staff"} sign-in…</p>}
-      {session === null && <form className="panel stack staff-login" onSubmit={signIn}>
+      {session === null && <form className="panel stack staff-login" onSubmit={signIn} aria-busy={busy}>
         <h2>{isJudgePage ? "Judge sign-in" : "Staff sign-in"}</h2>
+        {error && <p className="notice error" role="alert">{error}</p>}
         <label className="field">Login ID<input name="username" autoComplete="username" autoCapitalize="none" spellCheck={false} maxLength={40} required /></label>
-        <label className="field">Password<input name="password" type="password" autoComplete="current-password" required /></label>
+        <div className="field">
+          <label htmlFor="staff-password">Password</label>
+          <div className={styles.passwordRow}>
+            <input id="staff-password" name="password" type={passwordVisible ? "text" : "password"}
+              autoComplete="current-password" required />
+            <button type="button" className="button secondary" aria-controls="staff-password"
+              aria-label={passwordVisible ? "Hide password" : "Show password"}
+              onClick={() => setPasswordVisible(current => !current)}>
+              <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none"
+                stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                <path d="M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6S2 12 2 12Z" />
+                <circle cx="12" cy="12" r="2.5" />
+                {passwordVisible && <path d="m3 3 18 18" />}
+              </svg>
+            </button>
+          </div>
+        </div>
         <button className="button" disabled={busy}>{busy ? "Signing in…" : "Sign in"}</button>
       </form>}
       {session && !role && !error && <p className="notice" role="status">Checking staff access…</p>}
