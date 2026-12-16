@@ -36,7 +36,7 @@ export const chapters = [
     introduction: "Paste your Google Drive or Google Slides link in Round 1 in the team dashboard.",
     rules: [
       "Submit a PDF (preferred) or PPTX with up to eight slides including the cover.",
-      "Share the file with andropedia.rmp@gmail.com as a Viewer and keep it accessible through evaluation.",
+      "Use any Google account. Set General access to Anyone with the link (Viewer) and keep the file accessible through evaluation.",
       "Include the team name, Team Reference ID and the names of all members.",
       "Explain the problem and how your proposed solution can be built. A working prototype is optional.",
       "Credit any external sources you use.",

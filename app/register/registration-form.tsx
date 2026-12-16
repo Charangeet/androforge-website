@@ -3,9 +3,9 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, type FormEvent } from "react";
-import { api, errorMessage, istDate, json } from "@/lib/frontend";
+import { api, errorMessage, json } from "@/lib/frontend";
 import { textField } from "@/lib/round-frontend";
-import { andropediaSupportEmail, newTeamNameInput, normalizeUniversity, roundMemberInput, roundTeamInput, teamNameRule, type RegistrationResult, type RoundPublic } from "@/lib/round-workflow";
+import { andropediaSupportEmail, newTeamNameInput, roundMemberInput, roundTeamInput, teamNameRule, type RegistrationResult, type RoundPublic } from "@/lib/round-workflow";
 import { currentTrackName, registrationTurnstileAction, resetUploadChallenge, tracks } from "@/lib/workflow";
 
 import { UploadChallenge } from "../upload-challenge";
@@ -13,8 +13,10 @@ import { useRegistrationReceipt } from "./receipt";
 
 const fields = [
   ["name","Full name","text"],["email","Email","email"],["phone","Contact number","tel"],
-  ["academicYear","Year of study","text"],["college","University","text"],
+  ["academicYear","Year of study","text"],["rollNumber","Registration number / student ID","text"],
+  ["college","University","text"],
 ] as const;
+const fieldsForMember = (index: number) => fields.filter(([key]) => index === 0 || key !== "college");
 const quests = ["Team leader", "Team members", "Track and registration"] as const;
 const years = ["1st year", "2nd year", "3rd year", "4th year"];
 const draftKey = "andropedia.round-one.draft.v1";
@@ -56,7 +58,7 @@ export default function RegistrationForm() {
     if (realm && tracks.some(track => track === realm)) setSelectedTrack(realm);
     let active = true;
     void api<RoundPublic>("round/config").then(value=>{ if(active)setConfig(value); })
-      .catch(failure=>{if(active)setError(errorMessage(failure));});
+      .catch(() => { /* The registration form does not depend on problem statements. */ });
     return ()=>{active=false;};
   },[setSelectedTrack]);
 
@@ -87,7 +89,7 @@ export default function RegistrationForm() {
     if (!form) return;
     try {
       const values = new FormData(form);
-      const names = ["team",...Array.from({length:4},(_,index)=>fields.map(([key])=>key+index)).flat()];
+      const names = ["team", ...Array.from({length:4}, (_, index) => fieldsForMember(index).map(([key]) => key + index)).flat()];
       const details = {track:selectedTrack,...Object.fromEntries(names.map(key=>[key,textField(values,key)]))};
       sessionStorage.setItem(draftKey,JSON.stringify(details));
       setMessage("Draft saved in this browser tab. Use a private device.");
@@ -103,8 +105,11 @@ export default function RegistrationForm() {
     for (const control of controls) {
       if (!control.closest("[hidden]") && !control.reportValidity()) return;
     }
-    const members = Array.from({length:4}, (_, index) =>
-      Object.fromEntries(fields.map(([key]) => [key, textField(form, key + index)])));
+    const college = textField(form, "college0");
+    const members = Array.from({length:4}, (_, index): Record<string, string> => ({
+      ...Object.fromEntries(fieldsForMember(index).map(([key]) => [key, textField(form, key + index)])),
+      college,
+    }));
     if (step < 2) {
       for (const index of step === 0 ? [0] : [1, 2, 3]) {
         const result = roundMemberInput.safeParse(members[index]);
@@ -115,10 +120,6 @@ export default function RegistrationForm() {
           return;
         }
       }
-      if (step === 1 && new Set(members.map(member => normalizeUniversity(member.college))).size !== 1) {
-        setError("All four participants must attend the same university.");
-        return;
-      }
       if (step === 1 && new Set(members.map(member => member.email.toLowerCase())).size !== 4) {
         setError("Use a different email address for each participant.");
         return;
@@ -127,7 +128,7 @@ export default function RegistrationForm() {
       goTo(step + 1);
       return;
     }
-    if (!config?.registrationOpen || nameStatus === "taken") return;
+    if (nameStatus === "taken") return;
     const input=roundTeamInput.safeParse({
       name:teamName,track:selectedTrack,consent:form.has("consent"),
       members,
@@ -152,14 +153,6 @@ export default function RegistrationForm() {
   return <section id="registration" tabIndex={-1} className="shell section stack">
     <h2>Round 1 registration</h2>
     {error && <p className="notice error" role="alert">{error}</p>}
-    {!config && !error && <p className="notice" role="status">Loading registration…</p>}
-    {config && !config.registrationOpen && <div className="panel stack">
-      <p>{Date.now()<Date.parse(config.registrationOpensAt)
-        ?"Registration opens " + istDate(config.registrationOpensAt) + " IST. You can fill in your details and save a draft now."
-        :"Round 1 registration is closed."}</p>
-      <Link href="/login">Already registered? Sign in to your team</Link>
-    </div>}
-    {config && (config.registrationOpen || Date.now()<Date.parse(config.registrationOpensAt)) && <>
       <ol className="registration-steps" aria-label="Registration quests">
         {quests.map((quest, index) => <li key={quest} aria-current={index === step ? "step" : undefined}
           className={index < step ? "complete" : undefined}>{index + 1}. {quest}</li>)}
@@ -169,10 +162,11 @@ export default function RegistrationForm() {
       {step === 0 && <p>Andropedia uses your team’s details to run the hackathon and contact your team leader.
         Read the <Link href="/privacy" target="_blank" rel="noopener">privacy notice (opens in a new tab)</Link>
         {" "}and share it with your teammates before entering their details.</p>}
-      {step === 0 && <p>Have each member’s name, email, phone number, university, and year of study ready. All four must attend the same university.</p>}
+      {step === 0 && <p>Have each participant’s name, email, phone number, year of study, and student ID ready. The leader enters the university for all four participants.</p>}
+      {step === 1 && <p>All three team members must attend the same university as the team leader.</p>}
       {Array.from({length:4},(_,index)=><fieldset className="participant-fields stack" key={index} hidden={step !== (index === 0 ? 0 : 1)} disabled={busy}>
         <legend>{index===0?"Team leader":"Team member " + (index+1)}</legend>
-        <div className="field-grid">{fields.map(([key,label,type])=><label className="field" key={key}>{label}
+        <div className="field-grid">{fieldsForMember(index).map(([key,label,type])=><label className="field" key={key}>{label}
           {key === "academicYear" ? <select name={key+index} defaultValue={years.find(year => year === draft[key+index]) ?? ""} required>
             <option value="">Select year of study</option>
             {years.map(year => <option key={year}>{year}</option>)}
@@ -187,7 +181,7 @@ export default function RegistrationForm() {
             <h4 className="break-text">{member.name}</h4>
             <p>{index === 0 ? "Team leader" : "Team member " + (index + 1)}</p>
             <dl className="team-details">
-              {fields.filter(([key]) => key !== "name").map(([key, label]) =>
+              {fieldsForMember(index).filter(([key]) => key !== "name").map(([key, label]) =>
                 <div key={key}><dt>{label}</dt><dd>{member[key]}</dd></div>)}
             </dl>
           </article>)}
@@ -209,12 +203,12 @@ export default function RegistrationForm() {
       <label className="field">Select your track<select value={selectedTrack} onChange={event=>setSelectedTrack(event.target.value)} required>
         <option value="">Choose a realm</option>{tracks.map(track=><option key={track}>{track}</option>)}
       </select></label>
-      {selectedTrack && config.problems[selectedTrack as keyof RoundPublic["problems"]] && <details>
+      {selectedTrack && config?.problems[selectedTrack as keyof RoundPublic["problems"]] && <details>
         <summary>{selectedTrack} problem statement</summary><p className="policy-text">{config.problems[selectedTrack as keyof RoundPublic["problems"]]}</p>
       </details>}
       <p>After registering, sign in with your team name and private code to submit your Round 1 Google Drive link.</p>
       <h2 className="jump-target" id="registration-consent">Consent and submit</h2>
-      {config.registrationOpen && step === 2 && <UploadChallenge action={registrationTurnstileAction} />}
+      {step === 2 && <UploadChallenge action={registrationTurnstileAction} />}
       <p>Read the <Link href="/privacy" target="_blank" rel="noopener">privacy notice (opens in a new tab)</Link>.
         For registration or privacy questions, email <a href={`mailto:${andropediaSupportEmail}`}>{andropediaSupportEmail}</a>.</p>
       <label className="check-field"><input type="checkbox" name="consent" required /> I agree to the use of my details for the purposes in the privacy notice. I’ve shared the notice with my teammates and have their permission to submit their details.</label>
@@ -223,10 +217,10 @@ export default function RegistrationForm() {
       <div className="actions">
         {step > 0 && <button className="button secondary" type="button" disabled={busy} onClick={() => goTo(step - 1)}>Back</button>}
         <button className="button secondary" type="button" disabled={busy} onClick={event=>saveDraft(event.currentTarget.form)}>Save draft</button>
-        <button className="button green" disabled={busy || (step === 2 && (!config.registrationOpen || !validTeamName || nameStatus === "taken"))}>
-          {step === 0 ? "Next: team members" : step === 1 ? "Next: track and registration" : busy?"Registering…":config.registrationOpen?"Register team for free":"Registration opens soon"}
+        <button className="button green" disabled={busy || (step === 2 && (!validTeamName || nameStatus === "taken"))}>
+          {step === 0 ? "Next: team members" : step === 1 ? "Next: track and registration" : busy?"Registering…":"Register team for free"}
         </button>
       </div>
-    </form></>}
+    </form>
   </section>;
 }

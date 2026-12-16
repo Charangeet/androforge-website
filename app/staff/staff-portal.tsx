@@ -92,14 +92,18 @@ export default function StaffPortal({ entry = false, view = "dashboard" }: { ent
     setError("");
     const form = new FormData(event.currentTarget);
     try {
+      const staffId = String(form.get("username") ?? "").trim().toLowerCase();
+      if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(staffId) || staffId.length > 40) {
+        throw new Error("Enter your staff login ID.");
+      }
       const { error } = await client.auth.signInWithPassword({
-        email: String(form.get("email")).trim(), password: String(form.get("password")),
+        email: `${staffId}@staff.androforge.invalid`, password: String(form.get("password")),
       });
       if (error) throw error;
     } catch (failure) {
       if (isAuthRetryableFetchError(failure)) setError(authUnavailable);
       else if (isAuthApiError(failure) && failure.code === "invalid_credentials") {
-        setError("Check the email and password for your AndroForge staff account.");
+        setError("Check the login ID and password for your AndroForge staff account.");
       } else setError(errorMessage(failure));
     } finally {
       setBusy(false);
@@ -133,7 +137,7 @@ export default function StaffPortal({ entry = false, view = "dashboard" }: { ent
       {session === undefined && !error && <p className="notice" role="status">Loading {isJudgePage ? "judge" : "staff"} sign-in…</p>}
       {session === null && <form className="panel stack staff-login" onSubmit={signIn}>
         <h2>{isJudgePage ? "Judge sign-in" : "Staff sign-in"}</h2>
-        <label className="field">Email<input name="email" type="email" autoComplete="username" required /></label>
+        <label className="field">Login ID<input name="username" autoComplete="username" autoCapitalize="none" spellCheck={false} maxLength={40} required /></label>
         <label className="field">Password<input name="password" type="password" autoComplete="current-password" required /></label>
         <button className="button" disabled={busy}>{busy ? "Signing in…" : "Sign in"}</button>
       </form>}

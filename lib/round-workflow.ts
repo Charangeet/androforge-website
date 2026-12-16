@@ -18,9 +18,9 @@ export const screeningRubric = [
 ] as const;
 
 export const roundTimeline = [
-  { id: "notice-board", title: "Registration opens", date: "20 Dec 2026", at: "2026-12-20T00:00:00+05:30", detail: "Four students from the same university can register together for free." },
+  { id: "notice-board", title: "Registration", date: "Open now", detail: "Four students from the same university can register together for free." },
   { id: "library", title: "Problem statements launch", date: "23 Dec 2026", at: "2026-12-23T00:00:00+05:30" },
-  { id: "checkpoint", title: "Registration and Round 1 submissions close", date: "9 Jan 2027, 11:59 PM IST", at: "2027-01-09T23:59:00+05:30" },
+  { id: "checkpoint", title: "Round 1 submissions close", date: "9 Jan 2027, 11:59 PM IST", at: "2027-01-09T23:59:00+05:30" },
   { id: "watchtower", title: "Round 1 results and waitlist notifications", date: "12 Jan 2027", at: "2027-01-12T00:00:00+05:30" },
   { id: "treasury", title: "Payment window for selected teams", date: "12–14 Jan 2027", at: "2027-01-12T00:00:00+05:30", until: "2027-01-15T00:00:00+05:30", note: "Pay by 11:59 PM IST on 14 Jan.", detail: "Your seat is confirmed after the organizers verify your UPI payment proof." },
   { id: "outpost", title: "Payment window for invited waitlist teams", date: "15–16 Jan 2027", at: "2027-01-15T00:00:00+05:30", until: "2027-01-17T00:00:00+05:30", note: "If seats open, pay by 11:59 PM IST on 16 Jan.", detail: "Waitlisted teams receive payment invitations in rank order as seats become available." },
@@ -64,6 +64,7 @@ export const roundMemberInput = z.object({
     .refine((value) => value.replace(/\D/g, "").length >= 7, "Enter a valid contact number"),
   academicYear: label,
   college: label,
+  rollNumber: label,
 });
 
 export const roundTeamInput = z.object({
@@ -96,7 +97,7 @@ export const drivePresentationUrl = z.string().trim().max(1000).refine(value => 
     return /^\/presentation\/(?:u\/\d+\/)?d\/[\w-]+\/(?:edit|view|preview|present)\/?$/.test(url.pathname);
   }
   return url.hostname === "drive.google.com" &&
-    (/^\/file\/d\/[\w-]+\/(?:view|preview|edit)\/?$/.test(url.pathname) ||
+    (/^\/file\/(?:u\/\d+\/)?d\/[\w-]+\/(?:view|preview|edit)\/?$/.test(url.pathname) ||
       (url.pathname === "/open" && /^[\w-]+$/.test(url.searchParams.get("id") ?? "")));
 }, "Open your presentation or PDF, choose Share → Copy link, and paste the Google Drive or Google Slides link to the file.");
 

@@ -166,7 +166,6 @@ export function QuestCodex({ rubric }: {
 
   function pickUpPage(event: PointerEvent<HTMLDivElement>) {
     if (!event.isPrimary || event.button !== 0 || animation.current) return;
-    if ((!mobile || event.pointerType === "mouse") && !(event.target as HTMLElement).closest("[data-page-corner]")) return;
     gesture.current = { id: event.pointerId, x: event.clientX, y: event.clientY, width: event.currentTarget.clientWidth / step };
     event.currentTarget.setPointerCapture(event.pointerId);
   }
@@ -211,6 +210,7 @@ export function QuestCodex({ rubric }: {
         </select></label>
       </div>
       <div className={styles.book} tabIndex={0} ref={book} aria-label="Quest Codex pages" data-page-turn
+        onDragStart={event => event.preventDefault()}
         onKeyDown={event => {
           if (event.target !== event.currentTarget || !["ArrowLeft", "ArrowRight"].includes(event.key)) return;
           event.preventDefault();
@@ -233,8 +233,8 @@ export function QuestCodex({ rubric }: {
             <span className={styles.foldShadow} />
             <span className={styles.foldPaper} style={{ clipPath: fold.reverse }} />
           </div>}
-          {!fold && start > 0 && <span className={styles.previousCorner} data-page-corner aria-hidden="true" />}
-          {!fold && end < chapters.length && <span className={styles.nextCorner} data-page-corner aria-hidden="true" />}
+          {!fold && start > 0 && <span className={styles.previousCorner} aria-hidden="true" />}
+          {!fold && end < chapters.length && <span className={styles.nextCorner} aria-hidden="true" />}
         </div>
         {!mobile && <span className={styles.spine} aria-hidden="true" />}
         <BookDecorations />

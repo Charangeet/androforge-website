@@ -20,7 +20,7 @@ export function registrationFaq({ logistics, contact }: Pick<EventContent, "logi
     {
       id: "submission",
       question: "How do we submit our idea?",
-      answer: [`Share your presentation or PDF with ${andropediaSupportEmail} as a Viewer, then paste the Google Drive or Google Slides link in your team dashboard by 9 January 2027 at 11:59 PM IST.`],
+      answer: ["Use a presentation or PDF from any Google account. Set General access to Anyone with the link (Viewer), then paste the Google Drive or Google Slides link in your team dashboard by 9 January 2027 at 11:59 PM IST."],
     },
     {
       id: "venue",

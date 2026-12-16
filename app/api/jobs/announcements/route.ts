@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { checkJobSecret, database, env, HttpError } from "@/lib/backend";
+import { outboundEmail } from "@/lib/outbound-email";
 
 export const runtime = "nodejs";
 
@@ -8,25 +9,16 @@ const deliveries = z.array(z.object({
 }));
 type Delivery = z.infer<typeof deliveries>[number];
 
-async function deliver(message: Delivery, settings: { key: string; sender: { email: string; name: string } }) {
+async function deliver(message: Delivery, send: Awaited<ReturnType<typeof outboundEmail>>) {
   let problem: string;
   try {
-    const response = await fetch("https://api.brevo.com/v3/smtp/email", {
-      method: "POST",
-      headers: { "api-key": settings.key, "Content-Type": "application/json" },
-      signal: AbortSignal.timeout(8_000),
-      body: JSON.stringify({
-        sender: settings.sender, replyTo: settings.sender,
-        subject: message.title, textContent: message.body,
-        messageVersions: [{ to: [{ email: message.recipient }] }],
-        headers: { idempotencyKey: message.id },
-      }),
+    const response = await send({
+      id: message.id,
+      recipient: message.recipient,
+      subject: message.title,
+      textContent: message.body,
     });
-    if (response.ok) return { state: "accepted", problem: null };
-    const rejected = await response.json().catch(() => null);
-    if (rejected?.code === "duplicate_parameter" && /idempotency/i.test(String(rejected.message))) {
-      return { state: "accepted", problem: null };
-    }
+    if (response.accepted) return { state: "accepted", problem: null };
     problem = "Email provider returned HTTP " + response.status;
     if (response.status >= 400 && response.status < 500 && ![401, 403, 408, 429].includes(response.status)) {
       return { state: "failed", problem };
@@ -45,14 +37,11 @@ export async function POST(request: Request) {
     const db = database();
     const published = await db.rpc("publish_due_announcements");
     if (published.error) throw published.error;
-    const settings = {
-      key: env("BREVO_API_KEY"),
-      sender: { email: z.email().parse(env("EMAIL_FROM")), name: process.env.EMAIL_FROM_NAME?.trim() || env("EVENT_NAME") },
-    };
+    const send = await outboundEmail(env);
     const batch = await db.rpc("claim_announcement_emails");
     if (batch.error) throw batch.error;
     const outcomes = await Promise.allSettled(deliveries.parse(batch.data ?? []).map(async message => {
-      const { state, problem } = await deliver(message, settings);
+      const { state, problem } = await deliver(message, send);
       const { data, error } = await db.rpc("finish_announcement_email", {
         delivery_id: message.id, delivery_lease: message.lease, outcome: state, detail: problem,
       });

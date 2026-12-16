@@ -23,10 +23,9 @@ const bridgeSpans = [[0, 1], [1, 2], [2, 3], [3, 4], [4, 5], [5, 6], [6, 7]];
 
 function RailwayStation({ milestone, index, now }: { milestone: Milestone; index: number; now: number }) {
   const [width, height, accent] = stations[index];
-  const start = Date.parse(milestone.at);
-  const status = now < start ? "Upcoming" : "until" in milestone && now < Date.parse(milestone.until)
+  const start = "at" in milestone ? Date.parse(milestone.at) : 0;
+  const status = !("at" in milestone) ? "Open" : now < start ? "Upcoming" : "until" in milestone && now < Date.parse(milestone.until)
     ? "Scheduled window" : "Scheduled date reached";
-  const registrationOpen = now >= Date.parse(roundTimeline[0].at) && now <= Date.parse(roundTimeline[2].at);
   return <li className={styles.station} style={{ "--station-accent": accent } as CSSProperties} data-rail-station>
     <span className={styles.stop} data-rail-stop aria-hidden="true" />
     <div className={styles.building} aria-hidden="true">
@@ -39,14 +38,14 @@ function RailwayStation({ milestone, index, now }: { milestone: Milestone; index
     </div>
     <div className={styles.sign}>
       <h3><span className={styles.number} aria-hidden="true">{String(index + 1).padStart(2, "0")}</span>{milestone.title}</h3>
-      <time dateTime={milestone.at}>{milestone.date}</time>
+      <time dateTime={"at" in milestone ? milestone.at : undefined}>{milestone.date}</time>
       <span className={styles.srOnly}>{status}</span>
       {"note" in milestone && <p>{milestone.note}</p>}
       {"detail" in milestone && <details className={styles.details}>
         <summary>{index === 0 ? "Team eligibility" : index === 4 ? "Seat confirmation" : "Waitlist invitations"}</summary>
         <p>{milestone.detail}</p>
       </details>}
-      {index === 0 && registrationOpen && <Link className={styles.stationLink} href="/register">Register now</Link>}
+      {index === 0 && <Link className={styles.stationLink} href="/register">Register now</Link>}
     </div>
   </li>;
 }

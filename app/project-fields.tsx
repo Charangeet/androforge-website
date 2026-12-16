@@ -10,8 +10,9 @@ export function ProjectFields({ stage, previous }: {
         <input name="drive" type="url" defaultValue={(stage==="round_one" ? previous?.demo_url : previous?.drive_url) ?? ""} maxLength={1000}
           placeholder="https://drive.google.com/file/d/…/view" aria-describedby={`project-drive-help-${stage}`} required />
       </label>
-      <p id={`project-drive-help-${stage}`}>Open your presentation or PDF and choose Share. Add <strong>{andropediaSupportEmail}</strong>
-        {" "}as a Viewer, then choose Copy link and paste it here. Keep the file accessible through evaluation.
-        {stage==="round_one" && " Use up to eight slides, including the cover. PDF is preferred."}</p>
+      <p id={`project-drive-help-${stage}`}>{stage === "round_one" ?
+        "Use a file from any Google account. For evaluators to open it, set General access to Anyone with the link (Viewer), then copy and paste the link. Keep it accessible through evaluation. Use up to eight slides, including the cover. PDF is preferred." :
+        <>Open your presentation or PDF and choose Share. Add <strong>{andropediaSupportEmail}</strong>
+          {" "}as a Viewer, then choose Copy link and paste it here. Keep the file accessible through evaluation.</>}</p>
   </>;
 }

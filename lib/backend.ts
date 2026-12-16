@@ -6,6 +6,7 @@ import { z } from "zod";
 import { eventContent, maxProofBytes, paymentInput, proofBucket, turnstileAction } from "./workflow";
 import { paymentTermsInput, registrationProblemRelease, type RegistrationSchedule } from "./round-workflow";
 import { participantEmail } from "./email-templates";
+import { outboundEmail } from "./outbound-email";
 import { publicSettingsCache } from "./public-settings-cache";
 
 export class HttpError extends Error {
@@ -239,6 +240,8 @@ export function checkJobSecret(request: Request) {
 
 export async function deliverEmailJobs(db: Database, teamId?: string) {
   if (process.env.STAGING_DISABLE_EMAIL === "true") return { sent: 0, pending: 0 };
+  const dashboardOrigin = new URL(env("APP_URL"));
+  const send = await outboundEmail(env);
   const lease = randomUUID();
   const claimed = await db.rpc("claim_regular_emails", { p_lease: lease, p_team: teamId ?? null });
   if (claimed.error) throw claimed.error;
@@ -253,6 +256,7 @@ export async function deliverEmailJobs(db: Database, teamId?: string) {
   for (const job of jobs) {
     let failure = "Email configuration or network error";
     let permanent = false;
+    let providerUnavailable = false;
     try {
       const team = z.object({
         id: uuid, reference_id: shortTeamReference, name: z.string(), captain_email: z.email(), pass_hash: z.string().nullable(), status_token: uuid,
@@ -261,7 +265,7 @@ export async function deliverEmailJobs(db: Database, teamId?: string) {
         participants: z.array(z.object({ position: z.number(), name: z.string() })),
       }).parse(job.teams);
       const roster = team.participants.sort((first, second) => first.position - second.position);
-      const dashboard = new URL(team.access_hash ? "/dashboard" : "/status", env("APP_URL"));
+      const dashboard = new URL(team.access_hash ? "/dashboard" : "/status", dashboardOrigin);
       if (!team.access_hash) dashboard.hash = team.status_token;
       const paymentPage = team.access_hash ? new URL("/selected/payment", dashboard) : dashboard;
       const entryPassPage = team.access_hash ? new URL("/dashboard/pass", dashboard) : dashboard;
@@ -315,32 +319,19 @@ export async function deliverEmailJobs(db: Database, teamId?: string) {
         } : undefined,
         correctionNote: review?.note,
       });
-      const sender = {
-        email: z.email().parse(env("EMAIL_FROM")),
-        name: process.env.EMAIL_FROM_NAME?.trim() || env("EVENT_NAME"),
-      };
-      const response = await fetch("https://api.brevo.com/v3/smtp/email", {
-        method: "POST",
-        headers: {
-          "api-key": env("BREVO_API_KEY"),
-          "Content-Type": "application/json",
-        },
-        signal: AbortSignal.timeout(8_000),
-        body: JSON.stringify({
-          sender,
-          replyTo: sender,
-          to: [{ email: team.captain_email }],
-          ...email,
-          headers: { idempotencyKey: job.id },
-          ...(includePass ? { attachment: [{ name: "team-pass.png", content: (await QRCode.toBuffer(await teamPass(db, team))).toString("base64") }] } : {}),
-        }),
+      const response = await send({
+        id: job.id,
+        recipient: team.captain_email,
+        ...email,
+        attachment: includePass ? {
+          name: "team-pass.png",
+          content: (await QRCode.toBuffer(await teamPass(db, team))).toString("base64"),
+        } : undefined,
       });
-      const rejected = response.ok ? null : await response.json().catch(() => null);
-      const alreadyAccepted = rejected?.code === "duplicate_parameter" &&
-        /idempotency/i.test(rejected.message ?? "");
-      if (!response.ok && !alreadyAccepted) {
+      if (!response.accepted) {
         failure = "Email provider returned HTTP " + response.status;
-        permanent = response.status >= 400 && response.status < 500 && ![401, 403, 408, 429].includes(response.status);
+        providerUnavailable = [401, 403, 429].includes(response.status);
+        permanent = response.status >= 400 && response.status < 500 && !providerUnavailable && response.status !== 408;
       } else {
         const { error: updateError } = await db.from("email_jobs")
           .update({ sent_at: new Date().toISOString(), last_error: null, lease: null, lease_until: null })
@@ -352,10 +343,12 @@ export async function deliverEmailJobs(db: Database, teamId?: string) {
     } catch {
       console.error("Email job could not be sent", job.id);
     }
-    const retryAt = new Date(Date.now() + Math.min(360, 2 ** Math.min(job.attempts + 1, 9)) * 60_000);
+    const attempts = providerUnavailable ? job.attempts : job.attempts + 1;
+    const retryMinutes = providerUnavailable ? 60 : Math.min(360, 2 ** Math.min(attempts, 9));
+    const retryAt = new Date(Date.now() + retryMinutes * 60_000);
     const { error: retryError } = await db.from("email_jobs")
-      .update({ attempts: job.attempts + 1, last_error: failure, next_attempt_at: retryAt.toISOString(),
-        failed_at: permanent || job.attempts + 1 >= 5 ? new Date().toISOString() : null, lease: null, lease_until: null })
+      .update({ attempts, last_error: failure, next_attempt_at: retryAt.toISOString(),
+        failed_at: permanent || attempts >= 5 ? new Date().toISOString() : null, lease: null, lease_until: null })
       .eq("id", job.id).eq("lease", lease).is("sent_at", null);
     if (retryError) throw retryError;
   }
